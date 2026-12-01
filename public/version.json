@@ -1,7 +1,7 @@
 {
-  "version": "1.14.0",
+  "version": "1.14.1",
   "releasedAt": "2026-12-01",
   "highlights": [
-    "Nieuwe POI-schuifregelaar (Minder ↔ Meer) in het route-overzicht: pas direct het aantal POIs aan, altijd gelijkmatig verdeeld over de volledige lengte van de route!"
+    "Fix: omgevingsherkenning gebruikt nu razendsnelle Wikipedia-dichtheid i.p.v. Overpass (geen onterecht 'Natuur & platteland' meer in historische steden zoals Brugge of Rome!)"
   ]
 }

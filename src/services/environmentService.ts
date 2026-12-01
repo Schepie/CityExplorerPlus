@@ -41,14 +41,15 @@ const PROFILES: Record<LocationEnvironmentType, LocationEnvironmentProfile> = {
   },
 };
 
-const ENV_CACHE_KEY = 'cep_env_profile_cache_v1';
-const OVERPASS_ENDPOINTS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
-];
+const ENV_CACHE_KEY = 'cep_env_profile_cache_v2';
+
+const HISTORIC_TITLE_HINT =
+  /kerk|kathedraal|basiliek|kapel|abdij|klooster|belfort|begijnhof|kasteel|poort|paleis|stadhuis|huis |gildehuis|hof |markt|plein|ruïne|monument|museum|church|cathedral|basilica|abbey|castle|palace|piazza|chiesa|palazzo|torre|porte|église|château|rathaus|dom /i;
+
+const WATER_TITLE_HINT =
+  /strand|duin|zee|haven|jachthaven|pier|vuurtoren|dijk|meer|plas|kanaal|beach|harbour|harbor|marina|lighthouse|coast/i;
 
 function gridKey(pos: LatLng): string {
-  // ~2 km grid bucket so moving slightly doesn't re-query Overpass
   return `${(Math.round(pos.lat * 50) / 50).toFixed(2)},${(Math.round(pos.lng * 50) / 50).toFixed(2)}`;
 }
 
@@ -74,81 +75,60 @@ function saveEnvCache(cache: Record<string, LocationEnvironmentType>) {
 }
 
 /**
- * Lightweight, 0-token OpenStreetMap density fingerprint around `pos` (1.8 km radius).
- * Automatically adapts default interests to whether the user is in a historic city (e.g. Rome, Bruges),
- * a modern cultural city (e.g. Rotterdam), a waterfront area, or countryside/nature!
+ * Fast, reliable, 0-token environment classifier using Wikipedia GeoSearch density (NL + EN, never 429!).
+ * Distinguishes historic cities (e.g. Bruges, Rome, Ghent), modern cities, waterfronts, and countryside.
+ * Returns null if offline/unreachable so it never displays a wrong fallback label.
  */
-export async function detectLocationEnvironment(pos: LatLng): Promise<LocationEnvironmentProfile> {
+export async function detectLocationEnvironment(
+  pos: LatLng
+): Promise<LocationEnvironmentProfile | null> {
   const key = gridKey(pos);
   const cache = loadEnvCache();
   if (cache[key] && PROFILES[cache[key]]) {
     return PROFILES[cache[key]];
   }
 
-  const lat = pos.lat.toFixed(4);
-  const lng = pos.lng.toFixed(4);
-  const query = `[out:json][timeout:8];
-(
-  nwr["historic"~"^(castle|monument|memorial|ruins|monastery|abbey|archaeological_site|city_gate|manor)$"](around:1800,${lat},${lng});
-); out count;
-(
-  nwr["tourism"~"^(museum|gallery|artwork)$"](around:1800,${lat},${lng});
-  nwr["amenity"~"^(theatre|arts_centre|cafe)$"](around:1800,${lat},${lng});
-); out count;
-(
-  nwr["leisure"~"^(nature_reserve|park|garden)$"](around:1800,${lat},${lng});
-  nwr["natural"~"^(wood|heath|peak|cliff)$"](around:1800,${lat},${lng});
-  nwr["tourism"="viewpoint"](around:1800,${lat},${lng});
-); out count;
-(
-  nwr["leisure"="marina"](around:1800,${lat},${lng});
-  nwr["natural"~"^(beach|coastline|water)$"](around:1800,${lat},${lng});
-  nwr["historic"="watermill"](around:1800,${lat},${lng});
-); out count;`;
+  try {
+    const lat = pos.lat.toFixed(4);
+    const lng = pos.lng.toFixed(4);
+    const [nlResp, enResp] = await Promise.all([
+      fetch(
+        `https://nl.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat}|${lng}&gsradius=1600&gslimit=50&format=json&origin=*`
+      ),
+      fetch(
+        `https://en.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat}|${lng}&gsradius=1600&gslimit=50&format=json&origin=*`
+      ),
+    ]);
 
-  for (const endpoint of OVERPASS_ENDPOINTS) {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 6500);
-      const resp = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `data=${encodeURIComponent(query)}`,
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
-      if (!resp.ok) continue;
+    if (!nlResp.ok && !enResp.ok) return null;
 
-      const json = await resp.json();
-      const elements: Array<{ tags?: { total?: string } }> = json?.elements || [];
-      if (elements.length < 4) continue;
+    const nlList: Array<{ title: string }> = nlResp.ok
+      ? (await nlResp.json())?.query?.geosearch || []
+      : [];
+    const enList: Array<{ title: string }> = enResp.ok
+      ? (await enResp.json())?.query?.geosearch || []
+      : [];
 
-      const historicCount = parseInt(elements[0]?.tags?.total || '0', 10);
-      const urbanCultureCount = parseInt(elements[1]?.tags?.total || '0', 10);
-      const natureCount = parseInt(elements[2]?.tags?.total || '0', 10);
-      const waterCount = parseInt(elements[3]?.tags?.total || '0', 10);
+    const uniqueTitles = Array.from(new Set([...nlList, ...enList].map((i) => i.title)));
+    const totalCount = uniqueTitles.length;
+    const historicMatches = uniqueTitles.filter((t) => HISTORIC_TITLE_HINT.test(t)).length;
+    const waterMatches = uniqueTitles.filter((t) => WATER_TITLE_HINT.test(t)).length;
 
-      let detected: LocationEnvironmentType = 'countryside';
-      if (historicCount >= 18) {
-        detected = 'historic_city';
-      } else if (urbanCultureCount >= 22 && historicCount < 18) {
-        detected = 'modern_city';
-      } else if (waterCount >= 10 && waterCount >= natureCount && historicCount < 12) {
-        detected = 'waterfront';
-      } else if (historicCount >= 8 && urbanCultureCount >= 12) {
-        detected = 'historic_city';
-      } else {
-        detected = 'countryside';
-      }
-
-      cache[key] = detected;
-      saveEnvCache(cache);
-      return PROFILES[detected];
-    } catch {
-      // Try next mirror
+    let detected: LocationEnvironmentType;
+    if (historicMatches >= 7 || (totalCount >= 35 && historicMatches >= 4)) {
+      detected = 'historic_city';
+    } else if (waterMatches >= 4 && waterMatches >= historicMatches) {
+      detected = 'waterfront';
+    } else if (totalCount >= 24) {
+      detected = 'modern_city';
+    } else {
+      detected = 'countryside';
     }
-  }
 
-  // Fallback profile if offline / Overpass busy
-  return PROFILES.countryside;
+    cache[key] = detected;
+    saveEnvCache(cache);
+    return PROFILES[detected];
+  } catch {
+    return null;
+  }
 }

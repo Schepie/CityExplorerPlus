@@ -5,9 +5,17 @@ export interface ReleaseNote {
   items: string[];
 }
 
-export const APP_VERSION = '1.14.0';
+export const APP_VERSION = '1.14.1';
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '1.14.1',
+    date: '1 dec 2026',
+    title: 'Betrouwbare stadsherkenning (o.a. Brugge & Rome)',
+    items: [
+      'Omgevingsherkenning omgezet naar razendsnelle Wikipedia GeoSearch-dichtheid zodat historische steden zoals Brugge, Gent en Rome altijd correct als 🏛️ Historische stad worden herkend (ook als Overpass druk is).',
+    ],
+  },
   {
     version: '1.14.0',
     date: '1 dec 2026',
