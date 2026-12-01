@@ -5,9 +5,19 @@ export interface ReleaseNote {
   items: string[];
 }
 
-export const APP_VERSION = '1.10.0';
+export const APP_VERSION = '1.10.1';
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '1.10.1',
+    date: '1 dec 2026',
+    title: 'Alleen plaats-specifieke POI-info (geen generieke definities)',
+    items: [
+      'Generieke enkelvoudige POI-namen (zoals "Abdij", "Kerk", "Park" of "Molen" zonder plaatsnaam) worden automatisch weggefilterd.',
+      'Wikipedia-artikelen worden nu op coördinaten geverifieerd zodat algemene begripsomschrijvingen nooit meer verschijnen.',
+      'Dubbele POIs op dezelfde site (bijv. "Abdijsite Herkenrode" en "Abdij van Herkenrode") worden samengevoegd met behoud van de versie met foto en verhaal.',
+    ],
+  },
   {
     version: '1.10.0',
     date: '1 dec 2026',

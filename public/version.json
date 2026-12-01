@@ -1,8 +1,8 @@
 {
-  "version": "1.10.0",
+  "version": "1.10.1",
   "releasedAt": "2026-12-01",
   "highlights": [
-    "Eigen vrije interesses toevoegen (+ Eigen) zoals kapellen, brouwerijen, speeltuinen, molens of koffiebars — lokaal bewaard als klikbare chips!",
-    "Slimme matching op OpenStreetMap, Wikidata, Wikimedia Commons, Wikipedia én Google Places Text Search"
+    "Geen generieke POI-namen of algemene woordenboek-uitleg meer (zoals 'Abdij' naast 'Abdij van Herkenrode')",
+    "Wikipedia-teksten worden nu geografisch geverifieerd op exacte coördinaten en dubbele stops op dezelfde site worden slim samengevoegd"
   ]
 }

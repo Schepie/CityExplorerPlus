@@ -8,7 +8,11 @@ const OVERPASS_ENDPOINTS = [
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
 ];
 
-const POI_CACHE_KEY = 'cep_poi_wiki_cache_v2';
+const POI_CACHE_KEY = 'cep_poi_wiki_cache_v3';
+
+/** Single-word generic category names that carry no specific place identity (e.g. just "Abdij" or "Park") */
+const GENERIC_SINGLE_WORD_NAME =
+  /^(abdij|kerk|kapel|kasteel|molen|windmolen|watermolen|park|stadspark|bos|museum|toren|fontein|standbeeld|kunstwerk|beeld|monument|uitkijkpunt|plein|markt|brug|vijver|tuin|klooster|hoeve|boerderij|ruïne|ruine|café|cafe|restaurant|terras|bakkerij|speeltuin|abbey|church|chapel|castle|mill|park|forest|museum|tower|fountain|statue|artwork|monument|viewpoint|square|bridge|garden|monastery)$/i;
 
 interface WikiSummary {
   description: string;
@@ -258,7 +262,7 @@ async function fetchOverpassPois(
   for (const el of data.elements) {
     const tags = el.tags || {};
     const name = (tags['name:nl'] || tags.name || '').trim();
-    if (!name || name.length < 2) continue;
+    if (!name || name.length < 2 || GENERIC_SINGLE_WORD_NAME.test(name)) continue;
 
     const lat = el.lat ?? el.center?.lat;
     const lng = el.lon ?? el.center?.lon;
@@ -583,7 +587,14 @@ async function fetchWikidataGeoPois(
       const labelNl: string | undefined = ent.labels?.nl?.value;
       const labelEn: string | undefined = ent.labels?.en?.value;
       const name = (labelNl || labelEn || '').trim();
-      if (!name || name.length < 2 || NON_POI_TITLE_PATTERN.test(name)) continue;
+      if (
+        !name ||
+        name.length < 2 ||
+        GENERIC_SINGLE_WORD_NAME.test(name) ||
+        NON_POI_TITLE_PATTERN.test(name)
+      ) {
+        continue;
+      }
 
       const descNl: string | undefined = ent.descriptions?.nl?.value;
       const descEn: string | undefined = ent.descriptions?.en?.value;
@@ -685,7 +696,13 @@ async function fetchOpenTripMapPois(
     const primaryCat = effectiveInterests[0] ?? DEFAULT_INTEREST;
 
     return list
-      .filter((item) => item.name && item.name.trim().length > 1 && !NON_POI_TITLE_PATTERN.test(item.name))
+      .filter(
+        (item) =>
+          item.name &&
+          item.name.trim().length > 1 &&
+          !GENERIC_SINGLE_WORD_NAME.test(item.name.trim()) &&
+          !NON_POI_TITLE_PATTERN.test(item.name)
+      )
       .map((item) => ({
         id: `otm-${item.xid}`,
         name: item.name.trim(),
@@ -1076,11 +1093,32 @@ export async function fetchPoisAround(
 
   const addIfUnique = (poi: POI) => {
     const key = poi.name.toLowerCase().trim();
+    if (GENERIC_SINGLE_WORD_NAME.test(key)) return;
     if (seenNames.has(key)) return;
-    const duplicateCoord = merged.some(
-      (m) => haversineMeters({ lat: m.lat, lng: m.lng }, { lat: poi.lat, lng: poi.lng }) < 40
-    );
-    if (duplicateCoord) return;
+
+    const words = key.split(/[^a-z0-9à-ÿ]+/).filter((w) => w.length >= 5);
+    const duplicateIdx = merged.findIndex((m) => {
+      const dist = haversineMeters({ lat: m.lat, lng: m.lng }, { lat: poi.lat, lng: poi.lng });
+      if (dist < 45) return true;
+      // Same site deduplication: e.g. "Abdijsite Herkenrode" & "Abdij van Herkenrode" within 280m
+      if (dist < 280 && words.length > 0) {
+        const mKey = m.name.toLowerCase();
+        return words.some((w) => mKey.includes(w));
+      }
+      return false;
+    });
+
+    if (duplicateIdx >= 0) {
+      // Keep the richer entry (prefer one with image or Wikipedia tag)
+      const existing = merged[duplicateIdx];
+      const existingRich = (existing.imageUrl ? 2 : 0) + (existing.wikipediaTag ? 2 : 0);
+      const newRich = (poi.imageUrl ? 2 : 0) + (poi.wikipediaTag ? 2 : 0);
+      if (newRich > existingRich) {
+        merged[duplicateIdx] = poi;
+      }
+      return;
+    }
+
     seenNames.add(key);
 
     // Huge score boost for any POI matching the user's custom interest keywords!
@@ -1178,23 +1216,28 @@ async function fetchWikipediaSummary(
   imageUrl?: string;
   wikipediaUrl?: string;
 } | null> {
-  // 1. Try Dutch Wikipedia first by name
-  const nlByName = await queryWikiRestSummary('nl', poi.name);
-  if (nlByName) return nlByName;
-
-  // 2. Try explicit wikipedia tag
+  // 1. Try explicit wikipedia tag first (already linked to this exact place!)
   if (poi.wikipediaTag) {
     const parts = poi.wikipediaTag.split(':');
     const rawLang = parts.length > 1 ? parts[0].toLowerCase() : 'nl';
     const lang: 'nl' | 'en' | 'de' | 'fr' =
       rawLang === 'en' || rawLang === 'de' || rawLang === 'fr' ? rawLang : 'nl';
     const title = parts.length > 1 ? parts.slice(1).join(':') : parts[0];
-    const res = await queryWikiRestSummary(lang, title);
+    const res = await queryWikiRestSummary(lang, title, poi, true);
     if (res) return res;
   }
 
-  // 3. Fallback to English Wikipedia
-  const enByName = await queryWikiRestSummary('en', poi.name);
+  // Never do a blind name lookup for generic single-word names like "Abdij" or "Park"
+  if (GENERIC_SINGLE_WORD_NAME.test(poi.name.trim())) {
+    return null;
+  }
+
+  // 2. Try Dutch Wikipedia by name — MUST verify article coordinates match this exact location!
+  const nlByName = await queryWikiRestSummary('nl', poi.name, poi, false);
+  if (nlByName) return nlByName;
+
+  // 3. Fallback to English Wikipedia — also coordinate-verified!
+  const enByName = await queryWikiRestSummary('en', poi.name, poi, false);
   if (enByName) return enByName;
 
   return null;
@@ -1202,7 +1245,9 @@ async function fetchWikipediaSummary(
 
 async function queryWikiRestSummary(
   lang: 'nl' | 'en' | 'de' | 'fr',
-  title: string
+  title: string,
+  poi: POI,
+  fromExplicitTag: boolean
 ): Promise<{
   description: string;
   descriptionLang: 'nl' | 'en' | 'de' | 'fr';
@@ -1215,6 +1260,24 @@ async function queryWikiRestSummary(
     if (!resp.ok) return null;
     const data = await resp.json();
     if (!data?.extract || data.type === 'disambiguation') return null;
+
+    // Crucial geographic check: reject generic dictionary/concept articles (e.g. "Een abdij is een klooster...")
+    // that have no coordinates or point to a completely different place (> 2 km away)!
+    const coords = data.coordinates as { lat?: number; lon?: number } | undefined;
+    if (!fromExplicitTag) {
+      if (coords?.lat === undefined || coords?.lon === undefined) {
+        return null;
+      }
+      const distM = haversineMeters({ lat: poi.lat, lng: poi.lng }, { lat: coords.lat, lng: coords.lon });
+      if (distM > 2000) {
+        return null;
+      }
+    } else if (coords?.lat !== undefined && coords?.lon !== undefined) {
+      const distM = haversineMeters({ lat: poi.lat, lng: poi.lng }, { lat: coords.lat, lng: coords.lon });
+      if (distM > 5000) {
+        return null;
+      }
+    }
 
     const sentences = (data.extract as string).match(/[^.!?]+[.!?]+/g) || [data.extract];
     const shortText = sentences.slice(0, 3).join(' ').trim();
