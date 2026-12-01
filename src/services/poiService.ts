@@ -68,65 +68,68 @@ function matchCategory(tags: Record<string, string>, activeInterests: InterestId
   return activeInterests[0] ?? DEFAULT_INTEREST;
 }
 
-/** Build a friendly Dutch fallback description from OSM tags (0 AI tokens!) */
-function buildOsmFallbackDescription(
+/** Build a factual Dutch description from real OSM tags — returns hasRealInfo=false if no real details exist */
+function buildOsmDescription(
   name: string,
   tags: Record<string, string>,
   categoryLabel: string
-): string {
-  if (tags['description:nl']) return tags['description:nl'];
-  if (tags.description) return tags.description;
+): { description: string; hasRealInfo: boolean } {
+  if (tags['description:nl']) return { description: tags['description:nl'], hasRealInfo: true };
+  if (tags.description) return { description: tags.description, hasRealInfo: true };
 
-  const parts: string[] = [];
-  const typeLabels: Record<string, string> = {
-    castle: 'historisch kasteel',
-    monument: 'monument',
-    memorial: 'gedenkteken',
-    ruins: 'historische ruïne',
-    windmill: 'historische molen',
-    watermill: 'watermolen',
-    city_gate: 'stadspoort',
-    museum: 'museum',
-    artwork: 'kunstwerk',
-    gallery: 'kunstgalerie',
-    viewpoint: 'uitkijkpunt',
-    attraction: 'bezienswaardigheid',
-    park: 'stadspark',
-    garden: 'tuin',
-    nature_reserve: 'natuurgebied',
-    fountain: 'fontein',
-    cafe: 'gezellig café',
-    biergarten: 'terras',
-    brewery: 'brouwerij',
-    theatre: 'theater',
-    tower: 'toren',
-  };
-
-  const subtype =
-    typeLabels[tags.historic] ||
-    typeLabels[tags.tourism] ||
-    typeLabels[tags.leisure] ||
-    typeLabels[tags.amenity] ||
-    typeLabels[tags.man_made] ||
-    typeLabels[tags.craft];
-
-  if (subtype) {
-    parts.push(`${name} is een ${subtype} in de categorie ${categoryLabel.toLowerCase()}.`);
-  } else {
-    parts.push(`${name} is een interessante stop in de categorie ${categoryLabel.toLowerCase()}.`);
+  const details: string[] = [];
+  if (tags.cuisine) {
+    details.push(`Keuken/aanbod: ${tags.cuisine.replace(/;/g, ', ').replace(/_/g, ' ')}.`);
   }
-
-  if (tags.artist_name) parts.push(`Gemaakt door ${tags.artist_name}.`);
-  if (tags.start_date) parts.push(`Dateert uit ${tags.start_date}.`);
+  if (tags.brewery) {
+    details.push(`Bier/brouwerij: ${tags.brewery.replace(/;/g, ', ')}.`);
+  }
+  if (tags.outdoor_seating === 'yes') {
+    details.push('Met buitenterras.');
+  }
+  if (tags.artist_name) {
+    details.push(`Gemaakt door ${tags.artist_name}.`);
+  }
+  if (tags.start_date) {
+    details.push(`Dateert uit ${tags.start_date}.`);
+  }
+  if (tags.opening_hours) {
+    details.push(`Openingstijden: ${tags.opening_hours}.`);
+  }
   if (tags['addr:street']) {
     const addr = tags['addr:housenumber']
       ? `${tags['addr:street']} ${tags['addr:housenumber']}`
       : tags['addr:street'];
-    parts.push(`Gelegen aan ${addr}.`);
+    details.push(`Adres: ${addr}.`);
   }
-  if (tags.opening_hours) parts.push(`Openingstijden: ${tags.opening_hours}.`);
+  if (tags.website || tags['contact:website']) {
+    details.push(`Website: ${tags.website || tags['contact:website']}`);
+  }
 
-  return parts.join(' ');
+  // Only count as "real info" if we have actual substantive details beyond just a bare street address!
+  const hasRichDetail = Boolean(
+    tags.cuisine ||
+      tags.brewery ||
+      tags.outdoor_seating === 'yes' ||
+      tags.artist_name ||
+      tags.start_date ||
+      tags.opening_hours ||
+      tags.website ||
+      tags['contact:website'] ||
+      tags.heritage
+  );
+
+  if (details.length === 0) {
+    return {
+      description: `${name} (${categoryLabel}).`,
+      hasRealInfo: false,
+    };
+  }
+
+  return {
+    description: `${name} — ${details.join(' ')}`,
+    hasRealInfo: hasRichDetail,
+  };
 }
 
 const CUSTOM_KEYWORD_OSM_RULES: Array<{ pattern: RegExp; clauses: string[] }> = [
@@ -155,8 +158,12 @@ const CUSTOM_KEYWORD_OSM_RULES: Array<{ pattern: RegExp; clauses: string[] }> = 
     clauses: ['["historic"~"castle|fort|bunker|manor|ruins"]["name"]'],
   },
   {
-    pattern: /koffie|bakker|ijs|terras|restaurant|frituur|brasserie|eten/i,
-    clauses: ['["amenity"~"cafe|ice_cream|restaurant|biergarten"]["name"]', '["shop"="bakery"]["name"]'],
+    pattern: /caf[eé]s?|kroeg|bar|pub|taverne|eetcaf[eé]|koffie|bakker|ijs|terras|restaurant|frituur|brasserie|eten/i,
+    clauses: [
+      '["amenity"~"cafe|pub|bar|biergarten"]["name"]',
+      '["amenity"~"ice_cream|restaurant"]["name"]',
+      '["shop"="bakery"]["name"]',
+    ],
   },
   {
     pattern: /street\s*art|muurschildering|graffiti|beeld|standbeeld|kunst/i,
@@ -282,18 +289,21 @@ async function fetchOverpassPois(
     }
     if (tags.tourism === 'viewpoint' || tags.historic === 'monument') score += 14;
 
+    const osmDesc = buildOsmDescription(name, tags, categoryLabel);
+
     pois.push({
       id: `${el.type}-${el.id}`,
       name,
       lat,
       lng,
       category,
-      categoryLabel,
-      description: buildOsmFallbackDescription(name, tags, categoryLabel),
+      categoryLabel: customInterests.length > 0 && effectiveInterests.length === 0 ? customInterests[0] : categoryLabel,
+      description: osmDesc.description,
+      hasRealInfo: osmDesc.hasRealInfo,
       wikipediaTag: tags['wikipedia:nl'] || tags.wikipedia,
       wikidataTag: tags.wikidata,
       tags,
-      score,
+      score: osmDesc.hasRealInfo ? score + 20 : score,
       distanceFromStart: dist,
     });
   }
@@ -437,6 +447,7 @@ async function fetchGeoapifyPois(
             ? `${name}, gelegen aan ${address}.`
             : `${name} — aanbevolen stop in de categorie ${INTEREST_MAP[primaryCat].label.toLowerCase()}.`,
           descriptionLang: 'nl',
+          hasRealInfo: Boolean(props.opening_hours || props.website || props.catering?.cuisine),
           tags: {},
           score: 52,
           distanceFromStart: haversineMeters(center, { lat, lng }),
@@ -651,6 +662,7 @@ async function fetchWikidataGeoPois(
         categoryLabel: INTEREST_MAP[inferredCat].label,
         description,
         descriptionLang: descNl ? 'nl' : descEn ? 'en' : 'nl',
+        hasRealInfo: Boolean(rawDesc && rawDesc.length >= 12),
         imageUrl,
         wikipediaTag,
         wikidataTag: item.title,
@@ -712,6 +724,7 @@ async function fetchOpenTripMapPois(
         categoryLabel: INTEREST_MAP[primaryCat].label,
         description: `${item.name.trim()} — populaire toeristische highlight langs jouw route.`,
         descriptionLang: 'nl' as const,
+        hasRealInfo: false,
         tags: {},
         score: 50 + (item.rate || 1) * 12,
         distanceFromStart: item.dist,
@@ -804,6 +817,7 @@ async function fetchWikimediaCommonsGeoPois(
         categoryLabel: INTEREST_MAP[inferredCat].label,
         description,
         descriptionLang: 'nl',
+        hasRealInfo: Boolean(rawMetaDesc && rawMetaDesc.length >= 18),
         imageUrl: info.thumburl || info.url,
         wikipediaUrl: info.descriptionurl,
         tags: {},
@@ -920,6 +934,7 @@ async function fetchGooglePlacesPois(
           categoryLabel: INTEREST_MAP[primaryCat].label,
           description: `${ratingPrefix}${summary}`,
           descriptionLang: 'nl',
+          hasRealInfo: Boolean(pl.editorialSummary?.text || rating !== undefined),
           imageUrl,
           tags: {},
           score,
@@ -1005,6 +1020,7 @@ async function fetchGooglePlacesCustomTextPois(
               categoryLabel: kw,
               description: `${ratingPrefix}${summary}`,
               descriptionLang: 'nl',
+              hasRealInfo: Boolean(pl.editorialSummary?.text || rating !== undefined),
               imageUrl,
               tags: {},
               score: 95 + (rating ? (rating - 3.5) * 10 : 0),
@@ -1039,6 +1055,20 @@ export async function fetchPoisAround(
   const osmInterests: InterestId[] =
     selectedInterests.length > 0 ? selectedInterests : customInterests.length > 0 ? [] : [DEFAULT_INTEREST];
 
+  // Detect if the user specifically wants food/drink/custom niche (so we don't flood results with unrelated monuments!)
+  const isCustomOnly = customInterests.length > 0 && selectedInterests.length === 0;
+  const isHorecaFocus =
+    (selectedInterests.length === 1 && selectedInterests[0] === 'horeca') ||
+    (isCustomOnly &&
+      customInterests.every((kw) =>
+        /caf[eé]s?|kroeg|bar|pub|taverne|koffie|terras|restaurant|frituur|bakker|ijs|eten|brouwerij|speeltuin|hond/i.test(
+          kw
+        )
+      ));
+
+  const geoapifyInterests: InterestId[] =
+    isHorecaFocus ? ['horeca'] : effectiveInterests;
+
   const clampedRadius = Math.min(Math.max(radiusMeters, 800), 10000);
   const src: PoiSourcesConfig = poiSources ?? {
     osm: true,
@@ -1050,7 +1080,10 @@ export async function fetchPoisAround(
     opentripmap: true,
   };
 
-  // Run only user-enabled POI sources in parallel!
+  // Skip generic heritage/tourism sources when user explicitly asked ONLY for cafés/horeca/playgrounds!
+  const allowGenericTourismSources = !isHorecaFocus;
+
+  // Run only user-enabled & relevant POI sources in parallel!
   const [
     osmPois,
     googlePois,
@@ -1064,25 +1097,25 @@ export async function fetchPoisAround(
     src.osm
       ? fetchOverpassPois(center, clampedRadius, osmInterests, customInterests)
       : Promise.resolve([]),
-    src.googlePlaces && googlePlacesApiKey
+    src.googlePlaces && googlePlacesApiKey && !isCustomOnly
       ? fetchGooglePlacesPois(center, clampedRadius, effectiveInterests, googlePlacesApiKey)
       : Promise.resolve([]),
     src.googlePlaces && googlePlacesApiKey && customInterests.length > 0
       ? fetchGooglePlacesCustomTextPois(center, clampedRadius, customInterests, googlePlacesApiKey)
       : Promise.resolve([]),
-    src.wikidata
+    src.wikidata && allowGenericTourismSources
       ? fetchWikidataGeoPois(center, clampedRadius, effectiveInterests[0])
       : Promise.resolve([]),
-    src.commons
+    src.commons && allowGenericTourismSources
       ? fetchWikimediaCommonsGeoPois(center, clampedRadius, effectiveInterests[0])
       : Promise.resolve([]),
-    src.wikipedia
+    src.wikipedia && allowGenericTourismSources
       ? fetchWikipediaGeoPois(center, clampedRadius, effectiveInterests[0])
       : Promise.resolve([]),
     src.geoapify && geoapifyApiKey
-      ? fetchGeoapifyPois(center, clampedRadius, effectiveInterests, geoapifyApiKey)
+      ? fetchGeoapifyPois(center, clampedRadius, geoapifyInterests, geoapifyApiKey)
       : Promise.resolve([]),
-    src.opentripmap && opentripmapApiKey
+    src.opentripmap && opentripmapApiKey && allowGenericTourismSources
       ? fetchOpenTripMapPois(center, clampedRadius, effectiveInterests, opentripmapApiKey)
       : Promise.resolve([]),
   ]);
@@ -1165,8 +1198,9 @@ export async function enrichPoisWithWikipedia(
           ...poi,
           description: cache[cacheKey].description,
           descriptionLang: cache[cacheKey].descriptionLang ?? 'nl',
-          imageUrl: cache[cacheKey].imageUrl,
-          wikipediaUrl: cache[cacheKey].wikipediaUrl,
+          imageUrl: cache[cacheKey].imageUrl ?? poi.imageUrl,
+          wikipediaUrl: cache[cacheKey].wikipediaUrl ?? poi.wikipediaUrl,
+          hasRealInfo: true,
         };
       }
 
@@ -1178,8 +1212,9 @@ export async function enrichPoisWithWikipedia(
           ...poi,
           description: summary.description,
           descriptionLang: summary.descriptionLang ?? 'nl',
-          imageUrl: summary.imageUrl,
-          wikipediaUrl: summary.wikipediaUrl,
+          imageUrl: summary.imageUrl ?? poi.imageUrl,
+          wikipediaUrl: summary.wikipediaUrl ?? poi.wikipediaUrl,
+          hasRealInfo: true,
         };
       }
 
@@ -1193,6 +1228,7 @@ export async function enrichPoisWithWikipedia(
             ...poi,
             description: aiStory.description,
             descriptionLang: aiStory.descriptionLang,
+            hasRealInfo: true,
           };
         }
       }
@@ -1204,8 +1240,12 @@ export async function enrichPoisWithWikipedia(
   if (cacheDirty) {
     saveWikiCache(cache);
   }
-  // Drop any Wikipedia POI whose fetched summary reveals it is a non-historic road or highway bridge
-  return enriched.filter((poi) => !isNonScenicInfrastructurePoi(poi));
+  // Drop any non-historic road/bridge AND any POI that has no real place-specific information!
+  return enriched.filter((poi) => {
+    if (isNonScenicInfrastructurePoi(poi)) return false;
+    if (poi.isCustomStop) return true;
+    return Boolean(poi.hasRealInfo);
+  });
 }
 
 async function fetchWikipediaSummary(

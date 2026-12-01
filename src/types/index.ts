@@ -49,6 +49,8 @@ export interface POI {
   /** Distance along the generated route in meters */
   routeDistanceMeters?: number;
   isCustomStop?: boolean;
+  /** True only when the POI has real place-specific information (not a generic placeholder) */
+  hasRealInfo?: boolean;
 }
 
 export type ManeuverType =

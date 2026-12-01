@@ -1,8 +1,8 @@
 {
-  "version": "1.10.1",
+  "version": "1.11.0",
   "releasedAt": "2026-12-01",
   "highlights": [
-    "Geen generieke POI-namen of algemene woordenboek-uitleg meer (zoals 'Abdij' naast 'Abdij van Herkenrode')",
-    "Wikipedia-teksten worden nu geografisch geverifieerd op exacte coördinaten en dubbele stops op dezelfde site worden slim samengevoegd"
+    "POIs zonder echte informatie (zoals lege standaardtekst of enkel een adres) worden niet meer getoond",
+    "Eigen interesses zoals 'cafe', 'cafés', 'terras' of 'horeca' zoeken nu strikt naar echte cafés/horeca (zonder ongerelateerde monumenten ertussen!)"
   ]
 }

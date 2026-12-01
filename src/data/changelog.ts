@@ -5,9 +5,18 @@ export interface ReleaseNote {
   items: string[];
 }
 
-export const APP_VERSION = '1.10.1';
+export const APP_VERSION = '1.11.0';
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '1.11.0',
+    date: '1 dec 2026',
+    title: 'Strikte interesse-filter & geen lege POIs meer',
+    items: [
+      'POIs zonder echte, inhoudelijke informatie (geen verhaal, geen openingstijden/terras/aanbod, geen Google rating) worden automatisch verborgen.',
+      'Zoeken op eigen interesses zoals "cafe", "cafés", "terras" of "horeca" filtert nu strikt op echte cafés/horeca met feitelijke info (zoals terras, openingstijden, brouwerij of Google-beoordeling) zonder ongerelateerde monumenten.',
+    ],
+  },
   {
     version: '1.10.1',
     date: '1 dec 2026',
