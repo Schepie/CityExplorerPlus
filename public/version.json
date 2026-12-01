@@ -1,7 +1,7 @@
 {
-  "version": "1.13.1",
+  "version": "1.13.2",
   "releasedAt": "2026-12-01",
   "highlights": [
-    "POIs worden nu over de héle lus gezocht (ook op 33% en 67% van de route) en gelijkmatig verdeeld van start tot finish — ideaal voor dichte steden zoals Rome!"
+    "Standaard ondergrond ingesteld op 🛣️ Verhard (onverhard/mix blijft met 1 tik kiesbaar)"
   ]
 }

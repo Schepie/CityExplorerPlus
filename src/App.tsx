@@ -99,7 +99,7 @@ export function App() {
 
   // Planner form state
   const [activity, setActivity] = useState<ActivityMode>('walking');
-  const [surfacePreference, setSurfacePreference] = useState<SurfacePreference>('trails');
+  const [surfacePreference, setSurfacePreference] = useState<SurfacePreference>('paved');
   const [targetType, setTargetType] = useState<TargetType>('distance');
   const [distanceKm, setDistanceKm] = useState<number>(4.5);
   const [durationMin, setDurationMin] = useState<number>(60);

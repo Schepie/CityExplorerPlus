@@ -5,9 +5,17 @@ export interface ReleaseNote {
   items: string[];
 }
 
-export const APP_VERSION = '1.13.1';
+export const APP_VERSION = '1.13.2';
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '1.13.2',
+    date: '1 dec 2026',
+    title: 'Standaard ondergrond op Verhard',
+    items: [
+      'De standaard ondergrondkeuze staat nu op 🛣️ Verhard (met 1 tik om te schakelen naar ⚖️ Mix of 🥾 Onverhard).',
+    ],
+  },
   {
     version: '1.13.1',
     date: '1 dec 2026',
