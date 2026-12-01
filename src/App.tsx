@@ -26,7 +26,11 @@ import {
   removeSavedRoute,
 } from './services/offlineService';
 import { fetchNearbyPitstops } from './services/pitstopService';
-import { generateLoopRoute, rebuildRouteWithPois } from './services/routingService';
+import {
+  generateLoopRoute,
+  rebuildRouteWithPois,
+  selectEvenlySpacedPois,
+} from './services/routingService';
 import { loadSettings, saveSettings } from './services/storageService';
 import { extractKeySyncFromUrl } from './services/syncService';
 import {
@@ -457,15 +461,25 @@ export function App() {
   const handleRemovePoi = async (poiId: string) => {
     if (!route || route.pois.length <= 1) return;
     const remaining = route.pois.filter((p) => p.id !== poiId);
+    const remainingPool = (route.allRoutePois || route.pois).filter((p) => p.id !== poiId);
     setIsGenerating(true);
     try {
       const rebuilt = await rebuildRouteWithPois(route, remaining, speedKmh, settings.orsApiKey);
-      setRoute(rebuilt);
+      setRoute({ ...rebuilt, allRoutePois: remainingPool });
     } catch {
       // Keep previous route if network error
     } finally {
       setIsGenerating(false);
     }
+  };
+
+  const handleChangePoiCount = (desiredCount: number) => {
+    setRoute((prev) => {
+      if (!prev) return prev;
+      const pool = prev.allRoutePois && prev.allRoutePois.length > 0 ? prev.allRoutePois : prev.pois;
+      const nextPois = selectEvenlySpacedPois(pool, prev.actualDistanceMeters, desiredCount);
+      return { ...prev, pois: nextPois };
+    });
   };
 
   const handleAddCustomStop = async (place: SearchPlace) => {
@@ -810,6 +824,7 @@ export function App() {
           onSelectPoi={handleSelectPoi}
           onRemovePoi={handleRemovePoi}
           onAddCustomStop={handleAddCustomStop}
+          onChangePoiCount={handleChangePoiCount}
         />
       )}
 

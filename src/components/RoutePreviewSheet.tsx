@@ -39,6 +39,7 @@ interface RoutePreviewSheetProps {
   onSelectPoi: (poi: POI) => void;
   onRemovePoi: (poiId: string) => void;
   onAddCustomStop: (place: SearchPlace) => void;
+  onChangePoiCount: (count: number) => void;
 }
 
 export function RoutePreviewSheet({
@@ -58,6 +59,7 @@ export function RoutePreviewSheet({
   onSelectPoi,
   onRemovePoi,
   onAddCustomStop,
+  onChangePoiCount,
 }: RoutePreviewSheetProps) {
   const isOfflineReady = Boolean(savedEntry?.isOfflineReady);
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -274,11 +276,15 @@ export function RoutePreviewSheet({
             />
           )}
 
-          {/* Highlights + Add Custom Stop / Remove POI */}
+          {/* Highlights + POI Density Slider + Add Custom Stop / Remove POI */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                Stops onderweg ({route.pois.length})
+                Stops onderweg ({route.pois.length}
+                {route.allRoutePois && route.allRoutePois.length > route.pois.length
+                  ? ` van ${route.allRoutePois.length}`
+                  : ''}
+                )
               </span>
               {!isOffline && (
                 <button
@@ -295,6 +301,24 @@ export function RoutePreviewSheet({
                 </button>
               )}
             </div>
+
+            {/* Instant POI Density Slider (evenly spread along full route length!) */}
+            {route.allRoutePois && route.allRoutePois.length > 2 && (
+              <div className="flex items-center gap-2.5 bg-slate-50 border border-slate-200/80 rounded-xl px-2.5 py-1.5">
+                <span className="text-[11px] font-bold text-slate-600 shrink-0">Minder</span>
+                <input
+                  type="range"
+                  aria-label="Aantal POIs langs de route"
+                  min={1}
+                  max={route.allRoutePois.length}
+                  step={1}
+                  value={route.pois.length}
+                  onChange={(e) => onChangePoiCount(parseInt(e.target.value, 10))}
+                  className="flex-1 accent-teal-600 h-1.5 bg-slate-200 rounded-lg cursor-pointer"
+                />
+                <span className="text-[11px] font-bold text-slate-600 shrink-0">Meer</span>
+              </div>
+            )}
 
             {addingStop && (
               <div className="bg-slate-50 border border-teal-300 rounded-2xl p-2 space-y-1.5">

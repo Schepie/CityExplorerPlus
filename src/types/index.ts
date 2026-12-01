@@ -138,6 +138,8 @@ export interface GeneratedRoute {
   elevationProfile?: ElevationPoint[];
   elevationGainMeters?: number;
   pois: POI[];
+  /** Full pool of enriched POIs along the route so user can increase/decrease POI density smoothly */
+  allRoutePois?: POI[];
   steps: TurnStep[];
   interestsUsed: InterestId[];
   sectorIndex: number;

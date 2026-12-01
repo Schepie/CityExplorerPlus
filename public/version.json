@@ -1,7 +1,7 @@
 {
-  "version": "1.13.2",
+  "version": "1.14.0",
   "releasedAt": "2026-12-01",
   "highlights": [
-    "Standaard ondergrond ingesteld op 🛣️ Verhard (onverhard/mix blijft met 1 tik kiesbaar)"
+    "Nieuwe POI-schuifregelaar (Minder ↔ Meer) in het route-overzicht: pas direct het aantal POIs aan, altijd gelijkmatig verdeeld over de volledige lengte van de route!"
   ]
 }

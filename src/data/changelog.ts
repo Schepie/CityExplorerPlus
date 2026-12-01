@@ -5,9 +5,18 @@ export interface ReleaseNote {
   items: string[];
 }
 
-export const APP_VERSION = '1.13.2';
+export const APP_VERSION = '1.14.0';
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '1.14.0',
+    date: '1 dec 2026',
+    title: 'POI-schuifregelaar met gelijkmatige spreiding',
+    items: [
+      'Schuifregelaar (Minder ↔ Meer) in het route-overzicht om het aantal POIs direct te verhogen of verlagen zonder herberekening.',
+      'De overgebleven POIs worden automatisch gelijkmatig verdeeld over de volledige lengte van de lus.',
+    ],
+  },
   {
     version: '1.13.2',
     date: '1 dec 2026',

@@ -612,6 +612,81 @@ async function routeWithOsrm(waypoints: LatLng[], activity: ActivityMode): Promi
   };
 }
 
+/**
+ * Select `desiredCount` POIs from `pool` evenly distributed across the full route length
+ * (`0` to `totalDistanceMeters`), picking the highest-scoring POI per segment and always
+ * preserving user-added custom stops.
+ */
+export function selectEvenlySpacedPois(
+  pool: POI[],
+  totalDistanceMeters: number,
+  desiredCount: number
+): POI[] {
+  if (pool.length === 0) return [];
+  const customStops = pool.filter((p) => p.isCustomStop);
+  const regular = pool.filter((p) => !p.isCustomStop);
+  const clampedTarget = Math.max(1, Math.min(pool.length, Math.round(desiredCount)));
+
+  if (clampedTarget >= pool.length) {
+    return [...pool].sort((a, b) => (a.routeDistanceMeters ?? 0) - (b.routeDistanceMeters ?? 0));
+  }
+
+  const remainingSlots = Math.max(0, clampedTarget - customStops.length);
+  const picked: POI[] = [...customStops];
+  const pickedIds = new Set(picked.map((p) => p.id));
+
+  if (remainingSlots > 0 && regular.length > 0) {
+    const safeTotal = Math.max(100, totalDistanceMeters);
+    const segmentSize = safeTotal / remainingSlots;
+    const byScore = [...regular].sort((a, b) => b.score - a.score);
+
+    // Pass 1: pick the highest-scoring POI in each equal distance segment along the route
+    for (let seg = 0; seg < remainingSlots; seg++) {
+      const segStart = seg * segmentSize;
+      const segEnd = seg === remainingSlots - 1 ? safeTotal + 1 : (seg + 1) * segmentSize;
+      const bestInSeg = byScore.find(
+        (p) =>
+          !pickedIds.has(p.id) &&
+          (p.routeDistanceMeters ?? 0) >= segStart &&
+          (p.routeDistanceMeters ?? 0) < segEnd
+      );
+      if (bestInSeg) {
+        picked.push(bestInSeg);
+        pickedIds.add(bestInSeg.id);
+      }
+    }
+
+    // Pass 2: if some segments had no POIs, fill remaining slots maximizing spacing along the route
+    while (picked.length < clampedTarget) {
+      const candidates = regular.filter((p) => !pickedIds.has(p.id));
+      if (candidates.length === 0) break;
+
+      let bestCandidate: POI | null = null;
+      let bestMetric = -Infinity;
+
+      for (const cand of candidates) {
+        const dCand = cand.routeDistanceMeters ?? 0;
+        const minGap =
+          picked.length === 0
+            ? safeTotal
+            : Math.min(...picked.map((p) => Math.abs((p.routeDistanceMeters ?? 0) - dCand)));
+        // Prioritize widest gap along route, with score as tie-breaker
+        const metric = minGap + cand.score * 2;
+        if (metric > bestMetric) {
+          bestMetric = metric;
+          bestCandidate = cand;
+        }
+      }
+
+      if (!bestCandidate) break;
+      picked.push(bestCandidate);
+      pickedIds.add(bestCandidate.id);
+    }
+  }
+
+  return picked.sort((a, b) => (a.routeDistanceMeters ?? 0) - (b.routeDistanceMeters ?? 0));
+}
+
 /** Main entry point: discover POIs, calibrate loop waypoints to within ±10% of target distance, and enrich POIs */
 export async function generateLoopRoute(params: {
   start: LatLng;
@@ -848,47 +923,22 @@ export async function generateLoopRoute(params: {
     }
   }
 
-  // Distribute POIs EVENLY across the entire loop using distance buckets (prevents clustering at start!)
-  const MAX_ROUTE_POIS = 18;
-  const bucketCount = Math.min(MAX_ROUTE_POIS, Math.max(8, Math.round(totalDist / 450)));
-  const bucketSize = Math.max(200, totalDist / bucketCount);
-  const pickedByBucket = new Map<number, POI & { routeDistanceMeters: number }>();
-
-  // Sort by score descending so the best landmark wins each distance segment along the loop
-  corridorCandidates.sort((a, b) => b.score - a.score);
-  for (const cand of corridorCandidates) {
-    const bucketIdx = Math.min(bucketCount - 1, Math.floor(cand.routeDistanceMeters / bucketSize));
-    if (!pickedByBucket.has(bucketIdx)) {
-      pickedByBucket.set(bucketIdx, cand);
-    }
-  }
-
-  // Fill any remaining slots up to MAX_ROUTE_POIS with well-spaced high-scoring POIs
-  const routePoisRaw: Array<POI & { routeDistanceMeters: number }> = Array.from(
-    pickedByBucket.values()
-  );
-  const pickedIds = new Set(routePoisRaw.map((p) => p.id));
-  const minAlongSpacing = Math.max(180, totalDist / (MAX_ROUTE_POIS * 1.4));
-
-  for (const cand of corridorCandidates) {
-    if (routePoisRaw.length >= MAX_ROUTE_POIS) break;
-    if (pickedIds.has(cand.id)) continue;
-    const tooCloseAlong = routePoisRaw.some(
-      (p) => Math.abs(p.routeDistanceMeters - cand.routeDistanceMeters) < minAlongSpacing
-    );
-    if (!tooCloseAlong) {
-      pickedIds.add(cand.id);
-      routePoisRaw.push(cand);
-    }
-  }
-
-  routePoisRaw.sort((a, b) => a.routeDistanceMeters - b.routeDistanceMeters);
+  // Collect a rich pool of up to 28 well-spaced candidate POIs along the full loop
+  const MAX_POOL_POIS = 28;
+  const routePoisRaw = selectEvenlySpacedPois(corridorCandidates, totalDist, MAX_POOL_POIS);
 
   onProgress?.('Verhalen, foto’s & hoogteprofiel ophalen...');
-  const [enrichedPois, elevation] = await Promise.all([
+  const [enrichedPool, elevation] = await Promise.all([
     enrichPoisWithWikipedia(routePoisRaw, geminiApiKey),
     fetchElevationProfile(bestRouting.coordinates, cumulativeDistances),
   ]);
+
+  // Default visible POI count scales nicely with route length (user can slide up/down anytime!)
+  const defaultVisibleCount = Math.min(
+    enrichedPool.length,
+    Math.max(5, Math.min(12, Math.round(targetDistanceKm * 1.4)))
+  );
+  const initialPois = selectEvenlySpacedPois(enrichedPool, totalDist, defaultVisibleCount);
 
   const estimatedDurationSeconds = Math.round(
     (bestRouting.distanceMeters / 1000 / Math.max(1, speedKmh)) * 3600
@@ -916,7 +966,8 @@ export async function generateLoopRoute(params: {
     cumulativeDistances,
     elevationProfile: elevation?.profile,
     elevationGainMeters: elevation?.gainMeters,
-    pois: enrichedPois,
+    pois: initialPois,
+    allRoutePois: enrichedPool,
     steps: bestRouting.steps,
     interestsUsed: effectiveInterests,
     sectorIndex,
