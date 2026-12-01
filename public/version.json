@@ -1,8 +1,8 @@
 {
-  "version": "1.12.0",
+  "version": "1.12.1",
   "releasedAt": "2026-12-01",
   "highlights": [
-    "Strengere POI-kwaliteit: POIs zonder foto én met 3 zinnen of minder worden niet meer getoond (Wikipedia-uitleg uitgebreid tot 5 zinnen)",
-    "Elke POI-popup toont nu altijd een klikbare bronlink (Wikipedia, Wikimedia, Wikidata, Google Maps, Website of OpenStreetMap)"
+    "Abdijen & kloosters (historic=monastery/abbey) toegevoegd aan Toeristische attracties & Erfgoed zodat bijv. Abdij van Herkenrode ook via OpenStreetMap altijd meekomt",
+    "Ruimere POI-corridor bij fietsen (250m) en BRouter-fietsprofiel (trekking) gefixt"
   ]
 }

@@ -14,6 +14,8 @@ export const INTERESTS: InterestConfig[] = [
       { key: 'tourism', value: 'viewpoint' },
       { key: 'historic', value: 'monument' },
       { key: 'historic', value: 'castle' },
+      { key: 'historic', value: 'monastery' },
+      { key: 'historic', value: 'abbey' },
     ],
   },
   {
@@ -26,6 +28,8 @@ export const INTERESTS: InterestConfig[] = [
     emoji: '🏰',
     osmTags: [
       { key: 'historic', value: 'castle' },
+      { key: 'historic', value: 'monastery' },
+      { key: 'historic', value: 'abbey' },
       { key: 'historic', value: 'monument' },
       { key: 'historic', value: 'memorial' },
       { key: 'historic', value: 'ruins' },

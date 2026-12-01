@@ -280,11 +280,9 @@ async function routeWithBRouter(
   const profile =
     activity === 'walking'
       ? 'hiking-mountain'
-      : surfacePreference === 'trails'
-        ? 'mtb'
-        : surfacePreference === 'paved'
-          ? 'fastbike'
-          : 'trekking';
+      : surfacePreference === 'paved'
+        ? 'fastbike'
+        : 'trekking';
 
   const lonlats = waypoints.map((p) => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`).join('|');
   const url = `https://brouter.de/brouter?lonlats=${encodeURIComponent(
@@ -788,13 +786,14 @@ export async function generateLoopRoute(params: {
 
   const cumulativeDistances = computeCumulativeDistances(bestRouting.coordinates);
 
-  // Also include bonus POIs that lie within 130m of the calibrated route!
+  // Also include bonus POIs that lie within 250m (cycling) / 160m (walking) of the calibrated route!
+  const bonusRadius = activity === 'cycling' ? 250 : 160;
   const selectedIds = new Set(bestSelectedPois.map((p) => p.id));
   const bonusPois: POI[] = [];
   for (const poi of allPois) {
     if (selectedIds.has(poi.id) || bestSelectedPois.length + bonusPois.length >= 12) continue;
     const proj = projectOntoRoute({ lat: poi.lat, lng: poi.lng }, bestRouting.coordinates, cumulativeDistances);
-    if (proj.offRouteMeters <= 130) {
+    if (proj.offRouteMeters <= bonusRadius) {
       bonusPois.push({ ...poi, routeDistanceMeters: proj.distanceAlongMeters });
       selectedIds.add(poi.id);
     }

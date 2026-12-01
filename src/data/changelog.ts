@@ -5,9 +5,19 @@ export interface ReleaseNote {
   items: string[];
 }
 
-export const APP_VERSION = '1.12.0';
+export const APP_VERSION = '1.12.1';
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '1.12.1',
+    date: '1 dec 2026',
+    title: 'Abdijen als attractie, ruimere fietscorridor & BRouter fietsfix',
+    items: [
+      'Abdijen en kloosters (historic=monastery / abbey) toegevoegd aan Toeristische attracties & Erfgoed.',
+      'POI-corridor langs fietsroutes verruimd naar 250m zodat bezienswaardigheden vlak naast het fietspad (zoals Abdij van Herkenrode) altijd worden meegepakt.',
+      'BRouter-fietsprofiel gefixt (trekking i.p.v. mtb dat HTTP 400 gaf).',
+    ],
+  },
   {
     version: '1.12.0',
     date: '1 dec 2026',
