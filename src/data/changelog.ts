@@ -5,9 +5,19 @@ export interface ReleaseNote {
   items: string[];
 }
 
-export const APP_VERSION = '1.11.1';
+export const APP_VERSION = '1.12.0';
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '1.12.0',
+    date: '1 dec 2026',
+    title: 'Strengere POI-kwaliteit & altijd bronlink',
+    items: [
+      'POIs zonder foto waarvan de info niet langer is dan 3 zinnen worden automatisch verborgen.',
+      'Wikipedia-beschrijvingen tonen nu tot 5 zinnen voor rijkere uitleg.',
+      'Elke POI toont altijd een directe klikbare bronlink (Wikipedia, Wikimedia, Wikidata, Google Maps, Website of OpenStreetMap).',
+    ],
+  },
   {
     version: '1.11.1',
     date: '1 dec 2026',

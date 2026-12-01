@@ -131,14 +131,14 @@ export function PoiPopupModal({ poi, speechRate, isNearbyTrigger, onClose }: Poi
               )}
             </button>
 
-            {poi.wikipediaUrl && (
+            {(poi.sourceUrl || poi.wikipediaUrl) && (
               <a
-                href={poi.wikipediaUrl}
+                href={poi.sourceUrl || poi.wikipediaUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-1 py-2.5 px-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"
+                className="flex items-center gap-1 py-2.5 px-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition shrink-0"
               >
-                Wiki
+                {poi.sourceLabel || 'Bron'}
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
             )}

@@ -40,6 +40,8 @@ export interface POI {
   descriptionLang?: 'nl' | 'en' | 'de' | 'fr';
   imageUrl?: string;
   wikipediaUrl?: string;
+  sourceUrl?: string;
+  sourceLabel?: string;
   wikipediaTag?: string;
   wikidataTag?: string;
   tags: Record<string, string>;

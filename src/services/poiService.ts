@@ -8,7 +8,7 @@ const OVERPASS_ENDPOINTS = [
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
 ];
 
-const POI_CACHE_KEY = 'cep_poi_wiki_cache_v3';
+const POI_CACHE_KEY = 'cep_poi_wiki_cache_v4';
 
 /** Single-word generic category names that carry no specific place identity (e.g. just "Abdij" or "Park") */
 const GENERIC_SINGLE_WORD_NAME =
@@ -290,6 +290,8 @@ async function fetchOverpassPois(
     if (tags.tourism === 'viewpoint' || tags.historic === 'monument') score += 14;
 
     const osmDesc = buildOsmDescription(name, tags, categoryLabel);
+    const websiteUrl = tags.website || tags['contact:website'];
+    const osmUrl = `https://www.openstreetmap.org/${el.type}/${el.id}`;
 
     pois.push({
       id: `${el.type}-${el.id}`,
@@ -300,6 +302,8 @@ async function fetchOverpassPois(
       categoryLabel: customInterests.length > 0 && effectiveInterests.length === 0 ? customInterests[0] : categoryLabel,
       description: osmDesc.description,
       hasRealInfo: osmDesc.hasRealInfo,
+      sourceUrl: websiteUrl || osmUrl,
+      sourceLabel: websiteUrl ? 'Website' : 'OpenStreetMap',
       wikipediaTag: tags['wikipedia:nl'] || tags.wikipedia,
       wikidataTag: tags.wikidata,
       tags,
@@ -664,6 +668,8 @@ async function fetchWikidataGeoPois(
         descriptionLang: descNl ? 'nl' : descEn ? 'en' : 'nl',
         hasRealInfo: Boolean(rawDesc && rawDesc.length >= 12),
         imageUrl,
+        sourceUrl: `https://www.wikidata.org/wiki/${item.title}`,
+        sourceLabel: 'Wikidata',
         wikipediaTag,
         wikidataTag: item.title,
         tags: {},
@@ -820,6 +826,8 @@ async function fetchWikimediaCommonsGeoPois(
         hasRealInfo: Boolean(rawMetaDesc && rawMetaDesc.length >= 18),
         imageUrl: info.thumburl || info.url,
         wikipediaUrl: info.descriptionurl,
+        sourceUrl: info.descriptionurl,
+        sourceLabel: 'Wikimedia',
         tags: {},
         score: 54,
         distanceFromStart: dist,
@@ -936,6 +944,10 @@ async function fetchGooglePlacesPois(
           descriptionLang: 'nl',
           hasRealInfo: Boolean(pl.editorialSummary?.text || rating !== undefined),
           imageUrl,
+          sourceUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+            `${name} ${lat},${lng}`
+          )}`,
+          sourceLabel: 'Google Maps',
           tags: {},
           score,
           distanceFromStart: haversineMeters(center, { lat, lng }),
@@ -1022,6 +1034,10 @@ async function fetchGooglePlacesCustomTextPois(
               descriptionLang: 'nl',
               hasRealInfo: Boolean(pl.editorialSummary?.text || rating !== undefined),
               imageUrl,
+              sourceUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                `${name} ${lat},${lng}`
+              )}`,
+              sourceLabel: 'Google Maps',
               tags: {},
               score: 95 + (rating ? (rating - 3.5) * 10 : 0),
               distanceFromStart: haversineMeters(center, { lat, lng }),
@@ -1182,6 +1198,13 @@ export async function fetchPoisAround(
   return merged.sort((a, b) => b.score - a.score);
 }
 
+function countSentences(text: string): number {
+  const clean = text.trim();
+  if (!clean) return 0;
+  const matches = clean.match(/[^.!?]+[.!?]+/g);
+  return matches ? matches.length : 1;
+}
+
 /** Enrich a list of selected route POIs with free Wikipedia summaries & optional locally-cached Gemini audiogids */
 export async function enrichPoisWithWikipedia(
   pois: POI[],
@@ -1194,12 +1217,15 @@ export async function enrichPoisWithWikipedia(
     pois.map(async (poi) => {
       const cacheKey = poi.wikipediaTag || `name:${poi.name.toLowerCase()}`;
       if (cache[cacheKey]) {
+        const wikiUrl = cache[cacheKey].wikipediaUrl ?? poi.wikipediaUrl;
         return {
           ...poi,
           description: cache[cacheKey].description,
           descriptionLang: cache[cacheKey].descriptionLang ?? 'nl',
           imageUrl: cache[cacheKey].imageUrl ?? poi.imageUrl,
-          wikipediaUrl: cache[cacheKey].wikipediaUrl ?? poi.wikipediaUrl,
+          wikipediaUrl: wikiUrl,
+          sourceUrl: wikiUrl || poi.sourceUrl,
+          sourceLabel: wikiUrl ? 'Wikipedia' : poi.sourceLabel,
           hasRealInfo: true,
         };
       }
@@ -1208,12 +1234,15 @@ export async function enrichPoisWithWikipedia(
       if (summary) {
         cache[cacheKey] = { ...summary, cachedAt: Date.now() };
         cacheDirty = true;
+        const wikiUrl = summary.wikipediaUrl ?? poi.wikipediaUrl;
         return {
           ...poi,
           description: summary.description,
           descriptionLang: summary.descriptionLang ?? 'nl',
           imageUrl: summary.imageUrl ?? poi.imageUrl,
-          wikipediaUrl: summary.wikipediaUrl ?? poi.wikipediaUrl,
+          wikipediaUrl: wikiUrl,
+          sourceUrl: wikiUrl || poi.sourceUrl,
+          sourceLabel: wikiUrl ? 'Wikipedia' : poi.sourceLabel,
           hasRealInfo: true,
         };
       }
@@ -1240,12 +1269,26 @@ export async function enrichPoisWithWikipedia(
   if (cacheDirty) {
     saveWikiCache(cache);
   }
-  // Drop any non-historic road/bridge AND any POI that has no real place-specific information!
-  return enriched.filter((poi) => {
-    if (isNonScenicInfrastructurePoi(poi)) return false;
-    if (poi.isCustomStop) return true;
-    return Boolean(poi.hasRealInfo);
-  });
+
+  // Ensure every remaining POI has a clickable source link, real info,
+  // AND either a photo OR rich info longer than 3 sentences!
+  return enriched
+    .filter((poi) => {
+      if (isNonScenicInfrastructurePoi(poi)) return false;
+      if (poi.isCustomStop) return true;
+      if (!poi.hasRealInfo) return false;
+      const hasPhoto = Boolean(poi.imageUrl);
+      const hasMoreThan3Sentences = countSentences(poi.description) > 3;
+      return hasPhoto || hasMoreThan3Sentences;
+    })
+    .map((poi) => ({
+      ...poi,
+      sourceUrl:
+        poi.sourceUrl ||
+        poi.wikipediaUrl ||
+        `https://www.openstreetmap.org/?mlat=${poi.lat}&mlon=${poi.lng}#map=17/${poi.lat}/${poi.lng}`,
+      sourceLabel: poi.sourceLabel || (poi.wikipediaUrl ? 'Wikipedia' : 'OpenStreetMap'),
+    }));
 }
 
 async function fetchWikipediaSummary(
@@ -1320,7 +1363,7 @@ async function queryWikiRestSummary(
     }
 
     const sentences = (data.extract as string).match(/[^.!?]+[.!?]+/g) || [data.extract];
-    const shortText = sentences.slice(0, 3).join(' ').trim();
+    const shortText = sentences.slice(0, 5).join(' ').trim();
 
     return {
       description: shortText,
