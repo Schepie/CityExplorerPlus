@@ -1,8 +1,8 @@
 {
-  "version": "1.9.0",
-  "releasedAt": "2026-11-25",
+  "version": "1.9.1",
+  "releasedAt": "2026-12-01",
   "highlights": [
-    "Google Places API (New) toegevoegd als optionele eigen API-key: toont top-beoordeelde highlights (★ ratings, reviews & foto's)",
-    "Inclusief 1-tik Plak, live Test-knop, aan/uit-schakelaar bij POI-bronnen en versleutelde QR-sync"
+    "Kaart centreert nu direct bij het openen op jouw huidige GPS-locatie (zichtbaar boven het startmenu)",
+    "Snellere 2-staps GPS-bepaling (ook binnenshuis) + onthouden van laatst bekende locatie"
   ]
 }

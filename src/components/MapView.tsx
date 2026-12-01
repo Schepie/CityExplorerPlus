@@ -63,6 +63,12 @@ export function MapView({
   const isNavigatingRef = useRef(false);
   isNavigatingRef.current = Boolean(navState?.isActive);
 
+  const latestCenterRef = useRef(center);
+  latestCenterRef.current = center;
+
+  const hasRouteRef = useRef(Boolean(route));
+  hasRouteRef.current = Boolean(route);
+
   // Initialize MapLibre GL map once with Google Maps-style touch pitch & 3D tilt support
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -202,6 +208,17 @@ export function MapView({
           'line-opacity': 0.98,
         },
       });
+
+      // Ensure map centers on latest GPS/start position right after style loads
+      if (!isNavigatingRef.current && !hasRouteRef.current) {
+        const c = latestCenterRef.current;
+        const bottomPad = Math.min(340, Math.round(window.innerHeight * 0.42));
+        map.jumpTo({
+          center: [c.lng, c.lat],
+          zoom: 14.5,
+          padding: { top: 64, bottom: bottomPad, left: 0, right: 0 },
+        });
+      }
     });
 
     // Long/simple click to reposition start point when planning (not navigating)
@@ -365,15 +382,17 @@ export function MapView({
     const map = mapRef.current;
     if (!map || navState?.isActive) return;
     if (!route) {
+      const bottomPad = Math.min(340, Math.round(window.innerHeight * 0.42));
       map.easeTo({
         center: [center.lng, center.lat],
-        zoom: Math.max(map.getZoom(), 14),
-        pitch: 0,
+        zoom: Math.max(map.getZoom(), 14.5),
+        pitch: is3D ? 55 : 0,
         bearing: 0,
-        duration: 600,
+        padding: { top: 64, bottom: bottomPad, left: 0, right: 0 },
+        duration: 650,
       });
     }
-  }, [center, recenterSignal, route, navState?.isActive]);
+  }, [center, recenterSignal, route, navState?.isActive, is3D]);
 
   // Stable key so POI markers are only rebuilt when route or visited set actually changes
   const triggeredPoisKey = navState?.triggeredPoiIds?.join(',') ?? '';

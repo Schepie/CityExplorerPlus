@@ -52,6 +52,29 @@ import { generateGpx } from './utils/geo';
 import { parseShareFromUrl } from './utils/shareRoute';
 
 const FALLBACK_POS: LatLng = { lat: 52.0907, lng: 5.1214 };
+const LAST_GPS_KEY = 'cep_last_gps_v1';
+
+function loadLastKnownGps(): LatLng | null {
+  try {
+    const raw = localStorage.getItem(LAST_GPS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (typeof parsed?.lat === 'number' && typeof parsed?.lng === 'number') {
+      return { lat: parsed.lat, lng: parsed.lng };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function saveLastKnownGps(pos: LatLng): void {
+  try {
+    localStorage.setItem(LAST_GPS_KEY, JSON.stringify(pos));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function App() {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
@@ -61,8 +84,10 @@ export function App() {
     typeof navigator !== 'undefined' ? !navigator.onLine : false
   );
 
-  // Location state
-  const [startLocation, setStartLocation] = useState<LatLng>(FALLBACK_POS);
+  // Location state (starts immediately at last known GPS position if available!)
+  const [startLocation, setStartLocation] = useState<LatLng>(
+    () => loadLastKnownGps() ?? FALLBACK_POS
+  );
   const [locationLabel, setLocationLabel] = useState<string>('Locatie bepalen...');
   const [selectedCityName, setSelectedCityName] = useState<string | undefined>(undefined);
   const [gpsStatus, setGpsStatus] = useState<'locating' | 'ready' | 'manual'>('locating');
@@ -234,32 +259,57 @@ export function App() {
   const requestGps = useCallback(() => {
     if (!('geolocation' in navigator)) {
       setGpsStatus('manual');
-      setLocationLabel('Utrecht Centrum');
-      setSelectedCityName('Utrecht');
+      const last = loadLastKnownGps();
+      if (!last) {
+        setLocationLabel('Utrecht Centrum');
+        setSelectedCityName('Utrecht');
+      } else {
+        setLocationLabel('Laatst bekende locatie');
+      }
       return;
     }
     setGpsStatus('locating');
     setLocationLabel('GPS-locatie zoeken...');
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        setStartLocation(coords);
-        setGpsStatus('ready');
-        setSelectedCityName(undefined);
-        setLocationLabel('Huidige GPS-locatie');
+
+    const onSuccess = async (pos: GeolocationPosition) => {
+      const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      saveLastKnownGps(coords);
+      setStartLocation(coords);
+      setGpsStatus('ready');
+      setSelectedCityName(undefined);
+      setLocationLabel('Huidige GPS-locatie');
+      setRecenterSignal((n) => n + 1);
+      const rev = await reverseGeocode(coords);
+      if (rev.city) setSelectedCityName(rev.city);
+      if (rev.label && !rev.label.startsWith('Startpunt')) {
+        setLocationLabel(`GPS: ${rev.label}`);
+      }
+    };
+
+    const onFinalFailure = () => {
+      setGpsStatus('manual');
+      const last = loadLastKnownGps();
+      if (last) {
+        setStartLocation(last);
+        setLocationLabel('Laatst bekende locatie');
         setRecenterSignal((n) => n + 1);
-        const rev = await reverseGeocode(coords);
-        if (rev.city) setSelectedCityName(rev.city);
-        if (rev.label && !rev.label.startsWith('Startpunt')) {
-          setLocationLabel(`GPS: ${rev.label}`);
-        }
-      },
-      () => {
-        setGpsStatus('manual');
+      } else {
         setLocationLabel('Utrecht Centrum');
         setSelectedCityName('Utrecht');
+      }
+    };
+
+    // Stage 1: High-accuracy GPS; Stage 2: Fast Wi-Fi/cell fallback so indoor startup always centers!
+    navigator.geolocation.getCurrentPosition(
+      onSuccess,
+      () => {
+        navigator.geolocation.getCurrentPosition(onSuccess, onFinalFailure, {
+          enableHighAccuracy: false,
+          timeout: 10000,
+          maximumAge: 300000,
+        });
       },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
     );
   }, []);
 

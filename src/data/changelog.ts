@@ -5,9 +5,18 @@ export interface ReleaseNote {
   items: string[];
 }
 
-export const APP_VERSION = '1.9.0';
+export const APP_VERSION = '1.9.1';
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '1.9.1',
+    date: '1 dec 2026',
+    title: 'Direct centreren op huidige locatie bij opstarten',
+    items: [
+      'De kaart centreert bij het openen direct op jouw huidige locatie in het zichtbare deel boven het startmenu.',
+      '2-staps GPS-bepaling (eerst hoge nauwkeurigheid, daarna snelle Wi-Fi/netwerk fallback) én onthouden van je laatst bekende positie.',
+    ],
+  },
   {
     version: '1.9.0',
     date: '25 nov 2026',
