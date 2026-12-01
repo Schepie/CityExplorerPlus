@@ -1,8 +1,7 @@
 {
-  "version": "1.12.2",
+  "version": "1.13.0",
   "releasedAt": "2026-12-01",
   "highlights": [
-    "Standaard POI-groep (Toeristische attracties) sterk verbreed met musea, kastelen, abdijen, molens, ruïnes, parken, tuinen, natuurgebieden, kunstwerken en torens",
-    "Tot 18 kandidaat-POIs langs de route meegenomen zodat er ook na de kwaliteitsfilter veel meer rijke stops overblijven"
+    "Slimme omgevingsherkenning (0 AI-tokens): past standaard interesses automatisch aan je locatie aan — Historische stad (Rome/Brugge), Moderne stad, Water-/kustgebied of Natuur & platteland!"
   ]
 }

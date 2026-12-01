@@ -5,9 +5,18 @@ export interface ReleaseNote {
   items: string[];
 }
 
-export const APP_VERSION = '1.12.2';
+export const APP_VERSION = '1.13.0';
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '1.13.0',
+    date: '1 dec 2026',
+    title: 'Slimme omgevingsherkenning per locatie',
+    items: [
+      'Past standaard interesses automatisch aan de omgeving rond je startpunt aan (0 AI-tokens): 🏛️ Historische stad, 🌆 Moderne stad, 🌊 Water-/kustgebied of 🌿 Natuur & platteland.',
+      'Licht de aanbevolen interesse-chips subtiel op zolang je zelf nog niets handmatig hebt gekozen.',
+    ],
+  },
   {
     version: '1.12.2',
     date: '1 dec 2026',

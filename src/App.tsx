@@ -12,6 +12,10 @@ import { TripSummaryModal } from './components/TripSummaryModal';
 import { APP_VERSION } from './data/changelog';
 import { useNavigation } from './hooks/useNavigation';
 import { audioService } from './services/audioService';
+import {
+  detectLocationEnvironment,
+  type LocationEnvironmentProfile,
+} from './services/environmentService';
 import { reverseGeocode } from './services/geocodingService';
 import {
   addCompletedTrip,
@@ -101,6 +105,7 @@ export function App() {
   const [durationMin, setDurationMin] = useState<number>(60);
   const [selectedInterests, setSelectedInterests] = useState<InterestId[]>([]);
   const [activeCustomInterests, setActiveCustomInterests] = useState<string[]>([]);
+  const [locationEnv, setLocationEnv] = useState<LocationEnvironmentProfile | null>(null);
 
   // Route, Map & UI state
   const [mapStyle, setMapStyle] = useState<MapStyleMode>('standard');
@@ -193,6 +198,18 @@ export function App() {
       window.removeEventListener('offline', onOffline);
     };
   }, []);
+
+  // Detect environment type (historic city, modern city, waterfront, countryside) when start location changes
+  useEffect(() => {
+    if (isOffline) return;
+    let cancelled = false;
+    detectLocationEnvironment(startLocation).then((profile) => {
+      if (!cancelled) setLocationEnv(profile);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [startLocation.lat, startLocation.lng, isOffline]);
 
   // Fetch live weather when previewing a route
   useEffect(() => {
@@ -393,13 +410,19 @@ export function App() {
         ? distanceKm
         : Math.max(1.2, Number(((durationMin / 60) * speedKmh).toFixed(1)));
 
+    // If user chose no manual interests, automatically apply the location-adapted defaults!
+    const adaptiveDefaultInterests: InterestId[] =
+      selectedInterests.length === 0 && activeCustomInterests.length === 0 && locationEnv
+        ? locationEnv.defaultInterests
+        : selectedInterests;
+
     try {
       const generated = await generateLoopRoute({
         start: startLocation,
         activity,
         surfacePreference,
         targetDistanceKm: effectiveDistanceKm,
-        selectedInterests,
+        selectedInterests: adaptiveDefaultInterests,
         customInterests: activeCustomInterests,
         sectorIndex,
         speedKmh,
@@ -739,6 +762,7 @@ export function App() {
           onToggleInterest={handleToggleInterest}
           savedCustomInterests={settings.customInterests || []}
           activeCustomInterests={activeCustomInterests}
+          locationEnv={locationEnv}
           onAddCustomInterest={handleAddCustomInterest}
           onToggleCustomInterest={handleToggleCustomInterest}
           onRemoveCustomInterest={handleRemoveCustomInterest}

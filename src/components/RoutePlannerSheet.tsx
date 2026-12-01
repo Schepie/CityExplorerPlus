@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { INTERESTS } from '../data/interests';
+import type { LocationEnvironmentProfile } from '../services/environmentService';
 import { searchPlaces } from '../services/geocodingService';
 import type {
   ActivityMode,
@@ -42,6 +43,7 @@ interface RoutePlannerSheetProps {
   onToggleInterest: (id: InterestId) => void;
   savedCustomInterests: string[];
   activeCustomInterests: string[];
+  locationEnv: LocationEnvironmentProfile | null;
   onAddCustomInterest: (label: string) => void;
   onToggleCustomInterest: (label: string) => void;
   onRemoveCustomInterest: (label: string) => void;
@@ -75,6 +77,7 @@ export function RoutePlannerSheet({
   onToggleInterest,
   savedCustomInterests,
   activeCustomInterests,
+  locationEnv,
   onAddCustomInterest,
   onToggleCustomInterest,
   onRemoveCustomInterest,
@@ -427,21 +430,32 @@ export function RoutePlannerSheet({
 
           {/* Interests chips (built-in + user's own custom interests!) */}
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
                 Jouw interesses
               </span>
-              <span className="text-[11px] text-slate-500 flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-amber-500" />
+              <span className="text-[11px] text-slate-500 flex items-center gap-1 truncate">
+                <Sparkles className="w-3 h-3 text-amber-500 shrink-0" />
                 {selectedInterests.length + activeCustomInterests.length === 0
-                  ? 'Standaard: Toeristische attracties'
+                  ? locationEnv
+                    ? `${locationEnv.emoji} Auto: ${locationEnv.label}`
+                    : 'Standaard: Toeristische attracties'
                   : `${selectedInterests.length + activeCustomInterests.length} gekozen`}
               </span>
             </div>
 
+            {selectedInterests.length + activeCustomInterests.length === 0 && locationEnv && (
+              <div className="text-[11px] font-medium text-teal-800 bg-teal-50/80 border border-teal-200/70 rounded-xl px-2.5 py-1.5">
+                {locationEnv.emoji} <strong>{locationEnv.label}</strong> herkend — {locationEnv.summary}.
+              </div>
+            )}
+
             <div className="flex flex-wrap gap-1.5">
               {INTERESTS.map((item) => {
                 const active = selectedInterests.includes(item.id);
+                const isAutoRecommended =
+                  selectedInterests.length + activeCustomInterests.length === 0 &&
+                  Boolean(locationEnv?.defaultInterests.includes(item.id));
                 return (
                   <button
                     key={item.id}
@@ -450,7 +464,9 @@ export function RoutePlannerSheet({
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
                       active
                         ? 'bg-teal-600 text-white border-teal-600 shadow-xs'
-                        : 'bg-white text-slate-700 border-slate-200 hover:border-teal-400'
+                        : isAutoRecommended
+                          ? 'bg-teal-50/70 text-teal-900 border-teal-300 hover:border-teal-500'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-teal-400'
                     }`}
                   >
                     <span>{item.emoji}</span>
