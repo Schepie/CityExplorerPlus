@@ -1,7 +1,7 @@
 {
-  "version": "1.13.0",
+  "version": "1.13.1",
   "releasedAt": "2026-12-01",
   "highlights": [
-    "Slimme omgevingsherkenning (0 AI-tokens): past standaard interesses automatisch aan je locatie aan — Historische stad (Rome/Brugge), Moderne stad, Water-/kustgebied of Natuur & platteland!"
+    "POIs worden nu over de héle lus gezocht (ook op 33% en 67% van de route) en gelijkmatig verdeeld van start tot finish — ideaal voor dichte steden zoals Rome!"
   ]
 }

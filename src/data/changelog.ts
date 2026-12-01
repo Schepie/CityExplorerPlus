@@ -5,9 +5,17 @@ export interface ReleaseNote {
   items: string[];
 }
 
-export const APP_VERSION = '1.13.0';
+export const APP_VERSION = '1.13.1';
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '1.13.1',
+    date: '1 dec 2026',
+    title: 'Gelijkmatige POI-spreiding over de volledige lus',
+    items: [
+      'Zoekt nu extra POIs op 33% en 67% langs de lus en verdeelt highlights gelijkmatig over de volledige afstand (voorkomt dat alle POIs in steden zoals Rome rond het startpunt klonteren).',
+    ],
+  },
   {
     version: '1.13.0',
     date: '1 dec 2026',

@@ -15,6 +15,7 @@ import {
   computeCumulativeDistances,
   destinationPoint,
   haversineMeters,
+  interpolateAlongRoute,
   projectOntoRoute,
 } from '../utils/geo';
 import { fetchElevationProfile } from './elevationService';
@@ -786,26 +787,102 @@ export async function generateLoopRoute(params: {
 
   const cumulativeDistances = computeCumulativeDistances(bestRouting.coordinates);
 
-  // Also include bonus POIs that lie within 250m (cycling) / 160m (walking) of the calibrated route!
+  // Discover additional POIs along the far side of the loop (33% and 67% along the route)!
+  // In dense cities like Rome/Paris, geo-search around `start` alone fills its 50-item limit within 400m.
+  onProgress?.('Bezienswaardigheden langs de hele lus verzamelen...');
+  const totalDist = bestRouting.distanceMeters;
+  const pt33 = interpolateAlongRoute(totalDist * 0.33, bestRouting.coordinates, cumulativeDistances).position;
+  const pt67 = interpolateAlongRoute(totalDist * 0.67, bestRouting.coordinates, cumulativeDistances).position;
+  const subRadius = Math.max(600, Math.min(3500, Math.round(totalDist / 5)));
+
+  const [farPois1, farPois2] = await Promise.all([
+    fetchPoisAround(
+      pt33,
+      subRadius,
+      selectedInterests,
+      geoapifyApiKey,
+      opentripmapApiKey,
+      poiSources,
+      googlePlacesApiKey,
+      customInterests
+    ),
+    fetchPoisAround(
+      pt67,
+      subRadius,
+      selectedInterests,
+      geoapifyApiKey,
+      opentripmapApiKey,
+      poiSources,
+      googlePlacesApiKey,
+      customInterests
+    ),
+  ]);
+
+  // Merge all discovered POIs (start + 33% + 67%) without duplicates
+  const combinedAllPois: POI[] = [...allPois];
+  const seenGlobalIds = new Set(combinedAllPois.map((p) => p.id));
+  const seenGlobalNames = new Set(combinedAllPois.map((p) => p.name.toLowerCase().trim()));
+  for (const p of [...farPois1, ...farPois2]) {
+    const key = p.name.toLowerCase().trim();
+    if (seenGlobalIds.has(p.id) || seenGlobalNames.has(key)) continue;
+    seenGlobalIds.add(p.id);
+    seenGlobalNames.add(key);
+    combinedAllPois.push(p);
+  }
+
+  // Project every candidate POI onto the loop and keep those within corridor radius
   const bonusRadius = activity === 'cycling' ? 250 : 160;
-  const selectedIds = new Set(bestSelectedPois.map((p) => p.id));
-  const bonusPois: POI[] = [];
-  for (const poi of allPois) {
-    if (selectedIds.has(poi.id) || bestSelectedPois.length + bonusPois.length >= 18) continue;
-    const proj = projectOntoRoute({ lat: poi.lat, lng: poi.lng }, bestRouting.coordinates, cumulativeDistances);
-    if (proj.offRouteMeters <= bonusRadius) {
-      bonusPois.push({ ...poi, routeDistanceMeters: proj.distanceAlongMeters });
-      selectedIds.add(poi.id);
+  const corridorCandidates: Array<POI & { routeDistanceMeters: number }> = [];
+  const addedCandidateIds = new Set<string>();
+
+  for (const poi of [...bestSelectedPois, ...combinedAllPois]) {
+    if (addedCandidateIds.has(poi.id)) continue;
+    const proj = projectOntoRoute(
+      { lat: poi.lat, lng: poi.lng },
+      bestRouting.coordinates,
+      cumulativeDistances
+    );
+    if (proj.offRouteMeters <= bonusRadius || bestSelectedPois.some((sp) => sp.id === poi.id)) {
+      addedCandidateIds.add(poi.id);
+      corridorCandidates.push({ ...poi, routeDistanceMeters: proj.distanceAlongMeters });
     }
   }
 
-  // Order all route POIs along the route progression
-  const routePoisRaw = [...bestSelectedPois, ...bonusPois]
-    .map((p) => {
-      const proj = projectOntoRoute({ lat: p.lat, lng: p.lng }, bestRouting!.coordinates, cumulativeDistances);
-      return { ...p, routeDistanceMeters: proj.distanceAlongMeters };
-    })
-    .sort((a, b) => (a.routeDistanceMeters ?? 0) - (b.routeDistanceMeters ?? 0));
+  // Distribute POIs EVENLY across the entire loop using distance buckets (prevents clustering at start!)
+  const MAX_ROUTE_POIS = 18;
+  const bucketCount = Math.min(MAX_ROUTE_POIS, Math.max(8, Math.round(totalDist / 450)));
+  const bucketSize = Math.max(200, totalDist / bucketCount);
+  const pickedByBucket = new Map<number, POI & { routeDistanceMeters: number }>();
+
+  // Sort by score descending so the best landmark wins each distance segment along the loop
+  corridorCandidates.sort((a, b) => b.score - a.score);
+  for (const cand of corridorCandidates) {
+    const bucketIdx = Math.min(bucketCount - 1, Math.floor(cand.routeDistanceMeters / bucketSize));
+    if (!pickedByBucket.has(bucketIdx)) {
+      pickedByBucket.set(bucketIdx, cand);
+    }
+  }
+
+  // Fill any remaining slots up to MAX_ROUTE_POIS with well-spaced high-scoring POIs
+  const routePoisRaw: Array<POI & { routeDistanceMeters: number }> = Array.from(
+    pickedByBucket.values()
+  );
+  const pickedIds = new Set(routePoisRaw.map((p) => p.id));
+  const minAlongSpacing = Math.max(180, totalDist / (MAX_ROUTE_POIS * 1.4));
+
+  for (const cand of corridorCandidates) {
+    if (routePoisRaw.length >= MAX_ROUTE_POIS) break;
+    if (pickedIds.has(cand.id)) continue;
+    const tooCloseAlong = routePoisRaw.some(
+      (p) => Math.abs(p.routeDistanceMeters - cand.routeDistanceMeters) < minAlongSpacing
+    );
+    if (!tooCloseAlong) {
+      pickedIds.add(cand.id);
+      routePoisRaw.push(cand);
+    }
+  }
+
+  routePoisRaw.sort((a, b) => a.routeDistanceMeters - b.routeDistanceMeters);
 
   onProgress?.('Verhalen, foto’s & hoogteprofiel ophalen...');
   const [enrichedPois, elevation] = await Promise.all([
