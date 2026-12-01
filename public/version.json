@@ -1,8 +1,8 @@
 {
-  "version": "1.12.1",
+  "version": "1.12.2",
   "releasedAt": "2026-12-01",
   "highlights": [
-    "Abdijen & kloosters (historic=monastery/abbey) toegevoegd aan Toeristische attracties & Erfgoed zodat bijv. Abdij van Herkenrode ook via OpenStreetMap altijd meekomt",
-    "Ruimere POI-corridor bij fietsen (250m) en BRouter-fietsprofiel (trekking) gefixt"
+    "Standaard POI-groep (Toeristische attracties) sterk verbreed met musea, kastelen, abdijen, molens, ruïnes, parken, tuinen, natuurgebieden, kunstwerken en torens",
+    "Tot 18 kandidaat-POIs langs de route meegenomen zodat er ook na de kwaliteitsfilter veel meer rijke stops overblijven"
   ]
 }

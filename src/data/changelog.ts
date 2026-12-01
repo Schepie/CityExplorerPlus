@@ -5,9 +5,18 @@ export interface ReleaseNote {
   items: string[];
 }
 
-export const APP_VERSION = '1.12.1';
+export const APP_VERSION = '1.12.2';
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '1.12.2',
+    date: '1 dec 2026',
+    title: 'Verbrede standaard POI-groep voor meer highlights',
+    items: [
+      'Standaardgroep "Toeristische attracties" uitgebreid over OpenStreetMap, Geoapify en Google Places met o.a. musea, kastelen, abdijen, molens, ruïnes, parken, natuurgebieden, kunstwerken en torens.',
+      'Kandidaat-POIs langs de route verhoogd naar 18 zodat er na de foto-/3-zinnen-filter veel meer waardevolle POIs overblijven.',
+    ],
+  },
   {
     version: '1.12.1',
     date: '1 dec 2026',

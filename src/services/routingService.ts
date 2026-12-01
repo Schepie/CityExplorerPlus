@@ -791,7 +791,7 @@ export async function generateLoopRoute(params: {
   const selectedIds = new Set(bestSelectedPois.map((p) => p.id));
   const bonusPois: POI[] = [];
   for (const poi of allPois) {
-    if (selectedIds.has(poi.id) || bestSelectedPois.length + bonusPois.length >= 12) continue;
+    if (selectedIds.has(poi.id) || bestSelectedPois.length + bonusPois.length >= 18) continue;
     const proj = projectOntoRoute({ lat: poi.lat, lng: poi.lng }, bestRouting.coordinates, cumulativeDistances);
     if (proj.offRouteMeters <= bonusRadius) {
       bonusPois.push({ ...poi, routeDistanceMeters: proj.distanceAlongMeters });

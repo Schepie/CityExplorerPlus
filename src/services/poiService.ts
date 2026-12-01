@@ -396,7 +396,7 @@ async function fetchWikipediaGeoPois(
 }
 
 const GEOAPIFY_CAT_MAP: Record<InterestId, string> = {
-  toerisme: 'tourism.sights,tourism.attraction',
+  toerisme: 'tourism.sights,tourism.attraction,heritage,entertainment.museum,leisure.park,natural',
   erfgoed: 'heritage,tourism.sights.castle,tourism.sights.memorial',
   natuur: 'leisure.park,natural',
   kunst: 'entertainment.culture.gallery,tourism.sights.artwork',
@@ -841,7 +841,19 @@ async function fetchWikimediaCommonsGeoPois(
 }
 
 const GOOGLE_PLACES_TYPE_MAP: Record<InterestId, string[]> = {
-  toerisme: ['tourist_attraction', 'historical_landmark', 'cultural_landmark'],
+  toerisme: [
+    'tourist_attraction',
+    'historical_landmark',
+    'cultural_landmark',
+    'museum',
+    'park',
+    'monument',
+    'church',
+    'art_gallery',
+    'botanical_garden',
+    'national_park',
+    'observation_deck',
+  ],
   erfgoed: ['historical_landmark', 'church', 'monument'],
   natuur: ['park', 'national_park', 'botanical_garden', 'hiking_area'],
   kunst: ['art_gallery', 'sculpture', 'cultural_center'],
