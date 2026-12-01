@@ -620,6 +620,7 @@ export async function generateLoopRoute(params: {
   surfacePreference?: SurfacePreference;
   targetDistanceKm: number;
   selectedInterests: InterestId[];
+  customInterests?: string[];
   sectorIndex: number;
   speedKmh: number;
   orsApiKey?: string;
@@ -636,6 +637,7 @@ export async function generateLoopRoute(params: {
     surfacePreference = 'balanced',
     targetDistanceKm,
     selectedInterests,
+    customInterests = [],
     sectorIndex,
     speedKmh,
     orsApiKey,
@@ -670,7 +672,8 @@ export async function generateLoopRoute(params: {
       geoapifyApiKey,
       opentripmapApiKey,
       poiSources,
-      googlePlacesApiKey
+      googlePlacesApiKey,
+      customInterests
     ),
     surfacePreference === 'trails'
       ? fetchTrailNodesAround(start, searchRadius)
@@ -815,13 +818,12 @@ export async function generateLoopRoute(params: {
     (bestRouting.distanceMeters / 1000 / Math.max(1, speedKmh)) * 3600
   );
 
+  const labelParts = [
+    ...selectedInterests.map((id) => INTEREST_MAP[id].shortLabel),
+    ...customInterests,
+  ];
   const primaryLabel =
-    selectedInterests.length === 0
-      ? 'Toeristische highlights'
-      : selectedInterests
-          .slice(0, 2)
-          .map((id) => INTEREST_MAP[id].shortLabel)
-          .join(' & ');
+    labelParts.length === 0 ? 'Toeristische highlights' : labelParts.slice(0, 2).join(' & ');
 
   const modeLabel = activity === 'walking' ? 'Wandellus' : 'Fietslus';
 

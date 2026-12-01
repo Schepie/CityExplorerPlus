@@ -1,8 +1,8 @@
 {
-  "version": "1.9.1",
+  "version": "1.10.0",
   "releasedAt": "2026-12-01",
   "highlights": [
-    "Kaart centreert nu direct bij het openen op jouw huidige GPS-locatie (zichtbaar boven het startmenu)",
-    "Snellere 2-staps GPS-bepaling (ook binnenshuis) + onthouden van laatst bekende locatie"
+    "Eigen vrije interesses toevoegen (+ Eigen) zoals kapellen, brouwerijen, speeltuinen, molens of koffiebars — lokaal bewaard als klikbare chips!",
+    "Slimme matching op OpenStreetMap, Wikidata, Wikimedia Commons, Wikipedia én Google Places Text Search"
   ]
 }

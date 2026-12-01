@@ -168,6 +168,7 @@ export interface AppSettings {
   poiTriggerRadiusMeters: number; // default 60
   keepScreenAwake: boolean;
   poiSources: PoiSourcesConfig;
+  customInterests: string[];
   orsApiKey: string;
   maptilerApiKey: string;
   geminiApiKey: string;

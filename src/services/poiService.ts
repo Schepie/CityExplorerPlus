@@ -125,28 +125,108 @@ function buildOsmFallbackDescription(
   return parts.join(' ');
 }
 
-/** Fetch POIs from OpenStreetMap Overpass API (fast nwr query + 3 mirrors) */
+const CUSTOM_KEYWORD_OSM_RULES: Array<{ pattern: RegExp; clauses: string[] }> = [
+  {
+    pattern: /kapel|kerk|abdij|klooster|religie/i,
+    clauses: ['["amenity"="place_of_worship"]["name"]', '["historic"="wayside_shrine"]["name"]'],
+  },
+  {
+    pattern: /brouwerij|bier|wijngaard|wijn|streek/i,
+    clauses: ['["craft"~"brewery|winery|distillery"]["name"]', '["amenity"="pub"]["name"]'],
+  },
+  {
+    pattern: /speeltuin|gezin|kind|kinderen/i,
+    clauses: ['["leisure"="playground"]', '["tourism"="theme_park"]["name"]'],
+  },
+  {
+    pattern: /dier|boerderij|kinderboerderij|zoo/i,
+    clauses: ['["tourism"="zoo"]["name"]', '["attraction"="animal"]["name"]'],
+  },
+  {
+    pattern: /molen|windmolen|watermolen/i,
+    clauses: ['["man_made"~"windmill|watermill"]["name"]', '["historic"~"windmill|watermill"]["name"]'],
+  },
+  {
+    pattern: /kasteel|burcht|fort|bunker|klooster|ruïne|ruine/i,
+    clauses: ['["historic"~"castle|fort|bunker|manor|ruins"]["name"]'],
+  },
+  {
+    pattern: /koffie|bakker|ijs|terras|restaurant|frituur|brasserie|eten/i,
+    clauses: ['["amenity"~"cafe|ice_cream|restaurant|biergarten"]["name"]', '["shop"="bakery"]["name"]'],
+  },
+  {
+    pattern: /street\s*art|muurschildering|graffiti|beeld|standbeeld|kunst/i,
+    clauses: ['["tourism"="artwork"]["name"]', '["historic"="memorial"]["name"]'],
+  },
+  {
+    pattern: /hond|losloop/i,
+    clauses: ['["leisure"="dog_park"]'],
+  },
+  {
+    pattern: /picknick|bankje|rust/i,
+    clauses: ['["tourism"="picnic_site"]', '["leisure"="picnic_table"]'],
+  },
+  {
+    pattern: /markt|winkel|boetiek|antiek/i,
+    clauses: ['["amenity"="marketplace"]["name"]'],
+  },
+  {
+    pattern: /bos|heide|vijver|natuur|park|tuin|bloemen/i,
+    clauses: ['["leisure"~"park|garden|nature_reserve"]["name"]', '["natural"~"wood|heath|water"]["name"]'],
+  },
+];
+
+function escapeOverpassRegex(s: string): string {
+  return s.replace(/[\\.*+?^${}()|[\]"]/g, '');
+}
+
+/** Fetch POIs from OpenStreetMap Overpass API (fast nwr query + 3 mirrors + custom keywords) */
 async function fetchOverpassPois(
   center: LatLng,
   clampedRadius: number,
-  effectiveInterests: InterestId[]
+  effectiveInterests: InterestId[],
+  customInterests: string[] = []
 ): Promise<POI[]> {
   const filterClauses: string[] = [];
   const seenFilter = new Set<string>();
 
-  for (const interestId of effectiveInterests) {
-    const cfg = INTEREST_MAP[interestId];
-    for (const rule of cfg.osmTags) {
-      const expr = rule.value
-        ? `["${rule.key}"="${rule.value}"]["name"]`
-        : `["${rule.key}"]["name"]`;
-      if (!seenFilter.has(expr)) {
-        seenFilter.add(expr);
-        // `nwr` queries nodes + ways + relations in one compact clause
-        filterClauses.push(
-          `nwr${expr}(around:${Math.round(clampedRadius)},${center.lat.toFixed(5)},${center.lng.toFixed(5)});`
-        );
+  const addClause = (expr: string) => {
+    if (!seenFilter.has(expr)) {
+      seenFilter.add(expr);
+      filterClauses.push(
+        `nwr${expr}(around:${Math.round(clampedRadius)},${center.lat.toFixed(5)},${center.lng.toFixed(5)});`
+      );
+    }
+  };
+
+  // Add standard interest OSM tags (if no custom interests are exclusive, or always as baseline)
+  if (customInterests.length === 0 || effectiveInterests.length > 0) {
+    for (const interestId of effectiveInterests) {
+      const cfg = INTEREST_MAP[interestId];
+      for (const rule of cfg.osmTags) {
+        const expr = rule.value
+          ? `["${rule.key}"="${rule.value}"]["name"]`
+          : `["${rule.key}"]["name"]`;
+        addClause(expr);
       }
+    }
+  }
+
+  // Add smart OSM tag clauses + direct name matching for every custom user interest!
+  for (const kw of customInterests) {
+    const clean = escapeOverpassRegex(kw.trim());
+    if (clean.length < 2) continue;
+    let matchedRule = false;
+    for (const rule of CUSTOM_KEYWORD_OSM_RULES) {
+      if (rule.pattern.test(clean)) {
+        rule.clauses.forEach(addClause);
+        matchedRule = true;
+      }
+    }
+    // Always also match by name regex (handles any niche interest like "chocolade", "strip", "wijngaard"...)
+    addClause(`["name"~"${clean}",i]`);
+    if (!matchedRule && clean.length >= 4) {
+      addClause(`["description"~"${clean}",i]["name"]`);
     }
   }
 
@@ -836,6 +916,94 @@ async function fetchGooglePlacesPois(
   }
 }
 
+/** Optional Google Places Text Search for user-defined custom interests (uses user's own key) */
+async function fetchGooglePlacesCustomTextPois(
+  center: LatLng,
+  clampedRadius: number,
+  customInterests: string[],
+  apiKey: string
+): Promise<POI[]> {
+  if (!apiKey.trim() || customInterests.length === 0) return [];
+  const queries = customInterests.slice(0, 3);
+  const results = await Promise.all(
+    queries.map(async (kw) => {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
+        const resp = await fetch('https://places.googleapis.com/v1/places:searchText', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Goog-Api-Key': apiKey.trim(),
+            'X-Goog-FieldMask':
+              'places.id,places.displayName,places.location,places.rating,places.userRatingCount,places.editorialSummary,places.formattedAddress,places.photos',
+          },
+          body: JSON.stringify({
+            textQuery: kw,
+            languageCode: 'nl',
+            maxResultCount: 10,
+            locationBias: {
+              circle: {
+                center: { latitude: center.lat, longitude: center.lng },
+                radius: Math.min(50000, Math.max(500, Math.round(clampedRadius))),
+              },
+            },
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        if (!resp.ok) return [];
+        const data = await resp.json();
+        const places: any[] = data?.places || [];
+        return places
+          .map((pl) => {
+            const name: string = (pl.displayName?.text || '').trim();
+            const lat: number | undefined = pl.location?.latitude;
+            const lng: number | undefined = pl.location?.longitude;
+            if (!name || lat === undefined || lng === undefined) return null;
+            if (haversineMeters(center, { lat, lng }) > clampedRadius * 1.2) return null;
+            const rating: number | undefined = pl.rating;
+            const reviewCount: number = pl.userRatingCount || 0;
+            const ratingPrefix =
+              rating !== undefined
+                ? `★ ${rating.toFixed(1).replace('.', ',')} (${reviewCount} reviews). `
+                : '';
+            const summary: string =
+              pl.editorialSummary?.text ||
+              (pl.formattedAddress
+                ? `${name}, gelegen aan ${pl.formattedAddress}.`
+                : `${name} — match met jouw interesse "${kw}".`);
+            const photoName: string | undefined = pl.photos?.[0]?.name;
+            const imageUrl = photoName
+              ? `https://places.googleapis.com/v1/${photoName}/media?maxWidthPx=480&key=${encodeURIComponent(
+                  apiKey.trim()
+                )}`
+              : undefined;
+            const poi: POI = {
+              id: `gtext-${pl.id}`,
+              name,
+              lat,
+              lng,
+              category: 'toerisme',
+              categoryLabel: kw,
+              description: `${ratingPrefix}${summary}`,
+              descriptionLang: 'nl',
+              imageUrl,
+              tags: {},
+              score: 95 + (rating ? (rating - 3.5) * 10 : 0),
+              distanceFromStart: haversineMeters(center, { lat, lng }),
+            };
+            return poi;
+          })
+          .filter((p): p is POI => p !== null);
+      } catch {
+        return [];
+      }
+    })
+  );
+  return results.flat();
+}
+
 /**
  * Discover POIs around a coordinate by running user-enabled sources in parallel.
  */
@@ -846,10 +1014,13 @@ export async function fetchPoisAround(
   geoapifyApiKey?: string,
   opentripmapApiKey?: string,
   poiSources?: PoiSourcesConfig,
-  googlePlacesApiKey?: string
+  googlePlacesApiKey?: string,
+  customInterests: string[] = []
 ): Promise<POI[]> {
   const effectiveInterests: InterestId[] =
     selectedInterests.length > 0 ? selectedInterests : [DEFAULT_INTEREST];
+  const osmInterests: InterestId[] =
+    selectedInterests.length > 0 ? selectedInterests : customInterests.length > 0 ? [] : [DEFAULT_INTEREST];
 
   const clampedRadius = Math.min(Math.max(radiusMeters, 800), 10000);
   const src: PoiSourcesConfig = poiSources ?? {
@@ -863,28 +1034,41 @@ export async function fetchPoisAround(
   };
 
   // Run only user-enabled POI sources in parallel!
-  const [osmPois, googlePois, wikidataPois, commonsPois, wikiPois, geoapifyPois, otmPois] =
-    await Promise.all([
-      src.osm ? fetchOverpassPois(center, clampedRadius, effectiveInterests) : Promise.resolve([]),
-      src.googlePlaces && googlePlacesApiKey
-        ? fetchGooglePlacesPois(center, clampedRadius, effectiveInterests, googlePlacesApiKey)
-        : Promise.resolve([]),
-      src.wikidata
-        ? fetchWikidataGeoPois(center, clampedRadius, effectiveInterests[0])
-        : Promise.resolve([]),
-      src.commons
-        ? fetchWikimediaCommonsGeoPois(center, clampedRadius, effectiveInterests[0])
-        : Promise.resolve([]),
-      src.wikipedia
-        ? fetchWikipediaGeoPois(center, clampedRadius, effectiveInterests[0])
-        : Promise.resolve([]),
-      src.geoapify && geoapifyApiKey
-        ? fetchGeoapifyPois(center, clampedRadius, effectiveInterests, geoapifyApiKey)
-        : Promise.resolve([]),
-      src.opentripmap && opentripmapApiKey
-        ? fetchOpenTripMapPois(center, clampedRadius, effectiveInterests, opentripmapApiKey)
-        : Promise.resolve([]),
-    ]);
+  const [
+    osmPois,
+    googlePois,
+    googleCustomPois,
+    wikidataPois,
+    commonsPois,
+    wikiPois,
+    geoapifyPois,
+    otmPois,
+  ] = await Promise.all([
+    src.osm
+      ? fetchOverpassPois(center, clampedRadius, osmInterests, customInterests)
+      : Promise.resolve([]),
+    src.googlePlaces && googlePlacesApiKey
+      ? fetchGooglePlacesPois(center, clampedRadius, effectiveInterests, googlePlacesApiKey)
+      : Promise.resolve([]),
+    src.googlePlaces && googlePlacesApiKey && customInterests.length > 0
+      ? fetchGooglePlacesCustomTextPois(center, clampedRadius, customInterests, googlePlacesApiKey)
+      : Promise.resolve([]),
+    src.wikidata
+      ? fetchWikidataGeoPois(center, clampedRadius, effectiveInterests[0])
+      : Promise.resolve([]),
+    src.commons
+      ? fetchWikimediaCommonsGeoPois(center, clampedRadius, effectiveInterests[0])
+      : Promise.resolve([]),
+    src.wikipedia
+      ? fetchWikipediaGeoPois(center, clampedRadius, effectiveInterests[0])
+      : Promise.resolve([]),
+    src.geoapify && geoapifyApiKey
+      ? fetchGeoapifyPois(center, clampedRadius, effectiveInterests, geoapifyApiKey)
+      : Promise.resolve([]),
+    src.opentripmap && opentripmapApiKey
+      ? fetchOpenTripMapPois(center, clampedRadius, effectiveInterests, opentripmapApiKey)
+      : Promise.resolve([]),
+  ]);
 
   // Merge & deduplicate
   const merged: POI[] = [];
@@ -898,9 +1082,24 @@ export async function fetchPoisAround(
     );
     if (duplicateCoord) return;
     seenNames.add(key);
+
+    // Huge score boost for any POI matching the user's custom interest keywords!
+    if (customInterests.length > 0) {
+      const haystack = `${poi.name} ${poi.description} ${poi.categoryLabel}`.toLowerCase();
+      const matchedKw = customInterests.find((kw) => haystack.includes(kw.toLowerCase().trim()));
+      if (matchedKw) {
+        poi = {
+          ...poi,
+          score: poi.score + 75,
+          categoryLabel: matchedKw,
+        };
+      }
+    }
+
     merged.push(poi);
   };
 
+  googleCustomPois.sort((a, b) => b.score - a.score).forEach(addIfUnique);
   googlePois.sort((a, b) => b.score - a.score).forEach(addIfUnique);
   osmPois.sort((a, b) => b.score - a.score).forEach(addIfUnique);
   otmPois.sort((a, b) => b.score - a.score).forEach(addIfUnique);

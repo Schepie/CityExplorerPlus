@@ -155,6 +155,7 @@ export const DEFAULT_SETTINGS = {
     geoapify: true,
     opentripmap: true,
   },
+  customInterests: [] as string[],
   orsApiKey: '',
   maptilerApiKey: '',
   geminiApiKey: '',

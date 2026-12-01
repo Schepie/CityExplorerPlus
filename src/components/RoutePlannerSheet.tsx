@@ -9,6 +9,7 @@ import {
   Footprints,
   Loader2,
   MapPin,
+  Plus,
   Ruler,
   Search,
   Sparkles,
@@ -39,6 +40,11 @@ interface RoutePlannerSheetProps {
   onDurationMinChange: (min: number) => void;
   selectedInterests: InterestId[];
   onToggleInterest: (id: InterestId) => void;
+  savedCustomInterests: string[];
+  activeCustomInterests: string[];
+  onAddCustomInterest: (label: string) => void;
+  onToggleCustomInterest: (label: string) => void;
+  onRemoveCustomInterest: (label: string) => void;
   speedKmh: number;
   startLocation: LatLng;
   locationLabel: string;
@@ -67,6 +73,11 @@ export function RoutePlannerSheet({
   onDurationMinChange,
   selectedInterests,
   onToggleInterest,
+  savedCustomInterests,
+  activeCustomInterests,
+  onAddCustomInterest,
+  onToggleCustomInterest,
+  onRemoveCustomInterest,
   speedKmh,
   startLocation,
   locationLabel,
@@ -86,6 +97,8 @@ export function RoutePlannerSheet({
   const [isSearching, setIsSearching] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [addingCustom, setAddingCustom] = useState(false);
+  const [customDraft, setCustomDraft] = useState('');
   const debounceRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -412,7 +425,7 @@ export function RoutePlannerSheet({
             )}
           </div>
 
-          {/* Interests chips */}
+          {/* Interests chips (built-in + user's own custom interests!) */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
@@ -420,9 +433,9 @@ export function RoutePlannerSheet({
               </span>
               <span className="text-[11px] text-slate-500 flex items-center gap-1">
                 <Sparkles className="w-3 h-3 text-amber-500" />
-                {selectedInterests.length === 0
+                {selectedInterests.length + activeCustomInterests.length === 0
                   ? 'Standaard: Toeristische attracties'
-                  : `${selectedInterests.length} gekozen`}
+                  : `${selectedInterests.length + activeCustomInterests.length} gekozen`}
               </span>
             </div>
 
@@ -445,7 +458,83 @@ export function RoutePlannerSheet({
                   </button>
                 );
               })}
+
+              {/* User's saved custom interest chips */}
+              {savedCustomInterests.map((label) => {
+                const active = activeCustomInterests.includes(label);
+                return (
+                  <div
+                    key={label}
+                    className={`inline-flex items-center rounded-full text-xs font-semibold border transition ${
+                      active
+                        ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                        : 'bg-amber-50 text-amber-900 border-amber-200 hover:border-amber-400'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onToggleCustomInterest(label)}
+                      className="flex items-center gap-1 pl-2.5 pr-1.5 py-1.5 cursor-pointer"
+                    >
+                      <span>✨</span>
+                      <span>{label}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveCustomInterest(label)}
+                      aria-label={`Verwijder interesse ${label}`}
+                      className={`pr-2 pl-0.5 py-1.5 cursor-pointer ${
+                        active ? 'text-amber-100 hover:text-white' : 'text-amber-500 hover:text-rose-600'
+                      }`}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                );
+              })}
+
+              {/* + Eigen interesse button */}
+              <button
+                type="button"
+                onClick={() => setAddingCustom((v) => !v)}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold border border-dashed border-teal-400 text-teal-700 bg-teal-50/60 hover:bg-teal-100/70 transition cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Eigen</span>
+              </button>
             </div>
+
+            {addingCustom && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const clean = customDraft.trim();
+                  if (clean.length >= 2) {
+                    onAddCustomInterest(clean);
+                    setCustomDraft('');
+                    setAddingCustom(false);
+                  }
+                }}
+                className="flex items-center gap-1.5 pt-1"
+              >
+                <input
+                  type="text"
+                  value={customDraft}
+                  onChange={(e) => setCustomDraft(e.target.value)}
+                  placeholder="Bijv. kapellen, brouwerijen, speeltuinen..."
+                  maxLength={32}
+                  autoFocus
+                  className="flex-1 text-xs px-3 py-2 rounded-xl bg-slate-50 border border-teal-400 focus:outline-none focus:bg-white"
+                />
+                <button
+                  type="submit"
+                  disabled={customDraft.trim().length < 2}
+                  className="px-3 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer shrink-0"
+                >
+                  Voeg toe
+                </button>
+              </form>
+            )}
           </div>
 
           {errorText && (

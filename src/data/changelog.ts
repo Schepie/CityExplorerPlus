@@ -5,9 +5,18 @@ export interface ReleaseNote {
   items: string[];
 }
 
-export const APP_VERSION = '1.9.1';
+export const APP_VERSION = '1.10.0';
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '1.10.0',
+    date: '1 dec 2026',
+    title: 'Eigen vrije interesses toevoegen (+ Eigen)',
+    items: [
+      'Voeg je eigen interesses toe via de knop "+ Eigen" (bijv. kapellen, brouwerijen, speeltuinen, molens, street art of hondenlosloopzone) en bewaar ze als herbruikbare chips.',
+      'Slimme matching op OpenStreetMap-tags & -namen, Wikidata/Wikipedia-beschrijvingen én Google Places Text Search (indien actief).',
+    ],
+  },
   {
     version: '1.9.1',
     date: '1 dec 2026',

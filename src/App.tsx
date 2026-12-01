@@ -100,6 +100,7 @@ export function App() {
   const [distanceKm, setDistanceKm] = useState<number>(4.5);
   const [durationMin, setDurationMin] = useState<number>(60);
   const [selectedInterests, setSelectedInterests] = useState<InterestId[]>([]);
+  const [activeCustomInterests, setActiveCustomInterests] = useState<string[]>([]);
 
   // Route, Map & UI state
   const [mapStyle, setMapStyle] = useState<MapStyleMode>('standard');
@@ -352,6 +353,34 @@ export function App() {
     );
   };
 
+  const handleAddCustomInterest = (rawLabel: string) => {
+    const label = rawLabel.trim();
+    if (label.length < 2) return;
+    const exists = (settings.customInterests || []).find(
+      (c) => c.toLowerCase() === label.toLowerCase()
+    );
+    const canonical = exists ?? label;
+    if (!exists) {
+      handleUpdateSettings({
+        customInterests: [...(settings.customInterests || []), canonical],
+      });
+    }
+    setActiveCustomInterests((prev) => (prev.includes(canonical) ? prev : [...prev, canonical]));
+  };
+
+  const handleToggleCustomInterest = (label: string) => {
+    setActiveCustomInterests((prev) =>
+      prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label]
+    );
+  };
+
+  const handleRemoveCustomInterest = (label: string) => {
+    handleUpdateSettings({
+      customInterests: (settings.customInterests || []).filter((item) => item !== label),
+    });
+    setActiveCustomInterests((prev) => prev.filter((item) => item !== label));
+  };
+
   const speedKmh = activity === 'walking' ? settings.walkingSpeedKmh : settings.cyclingSpeedKmh;
 
   const runRouteGeneration = async (sectorIndex: number) => {
@@ -371,6 +400,7 @@ export function App() {
         surfacePreference,
         targetDistanceKm: effectiveDistanceKm,
         selectedInterests,
+        customInterests: activeCustomInterests,
         sectorIndex,
         speedKmh,
         orsApiKey: settings.orsApiKey,
@@ -707,6 +737,11 @@ export function App() {
           onDurationMinChange={setDurationMin}
           selectedInterests={selectedInterests}
           onToggleInterest={handleToggleInterest}
+          savedCustomInterests={settings.customInterests || []}
+          activeCustomInterests={activeCustomInterests}
+          onAddCustomInterest={handleAddCustomInterest}
+          onToggleCustomInterest={handleToggleCustomInterest}
+          onRemoveCustomInterest={handleRemoveCustomInterest}
           speedKmh={speedKmh}
           startLocation={startLocation}
           locationLabel={locationLabel}
