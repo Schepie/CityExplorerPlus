@@ -313,7 +313,7 @@ async function fetchOverpassPois(
 
 /** Title patterns for mundane infrastructure (roads, highway bridges, stations, schools) that are NOT scenic POIs */
 const NON_POI_TITLE_PATTERN =
-  /^(lijst van|list of |metrostation|station |spoorwegstation|tramhalte|busstation|spoorlijn|spoorbrug|gemeente |arrondissement|gewestweg|rijksweg|provinciale weg|autosnelweg|snelweg|ringweg|ring van |grote ring|kleine ring|knooppunt |verkeerswisselaar|viaduct |brug bij |brug over |fietsbrug|voetgangersbrug|verkeersbrug|afrit |oprit |tunnel |bedrijventerrein|industrieterrein|ziekenhuis|campus |hogeschool|universiteit|basisschool|middelbare school)|\b(N\d{1,3}|R\d{1,2}|A\d{1,3}|E\d{2,3})\b|\((ring|N\d+|R\d+|A\d+|E\d+|brug|weg|station|metro|tram)\)|(highway|motorway|interchange|junction|metro station|railway station|train station|ring road)/i;
+  /^(lijst van|list of |metrostation|station |spoorwegstation|tramhalte|busstation|spoorlijn|spoorbrug|gemeente |arrondissement|gewestweg|rijksweg|provinciale weg|autosnelweg|snelweg|ringweg|ring van |grote ring|kleine ring|knooppunt |verkeerswisselaar|viaduct |brug bij |brug over |fietsbrug|voetgangersbrug|verkeersbrug|afrit |oprit |tunnel |bedrijventerrein|industrieterrein|ziekenhuis|campus |hogeschool|universiteit|basisschool|middelbare school)|\b(N\d{1,3}|R\d{1,2}|A\d{1,3}|E\d{2,3})\b|\((ring|N\d+|R\d+|A\d+|E\d+|brug|weg|station|metro|tram)\)|(highway|motorway|interchange|junction|metro station|railway station|train station|ring road|hospital|clinic)/i;
 
 /** Description patterns indicating mundane road/bridge infrastructure with no historical value */
 const INFRA_DESC_PATTERN =

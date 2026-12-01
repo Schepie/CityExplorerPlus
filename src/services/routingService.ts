@@ -668,7 +668,7 @@ export async function generateLoopRoute(params: {
     fetchPoisAround(
       start,
       searchRadius,
-      effectiveInterests,
+      selectedInterests,
       geoapifyApiKey,
       opentripmapApiKey,
       poiSources,

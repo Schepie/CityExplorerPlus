@@ -1,8 +1,8 @@
 {
-  "version": "1.11.0",
+  "version": "1.11.1",
   "releasedAt": "2026-12-01",
   "highlights": [
-    "POIs zonder echte informatie (zoals lege standaardtekst of enkel een adres) worden niet meer getoond",
-    "Eigen interesses zoals 'cafe', 'cafés', 'terras' of 'horeca' zoeken nu strikt naar echte cafés/horeca (zonder ongerelateerde monumenten ertussen!)"
+    "Fix: eigen interesses zoals 'cafe' zoeken nu 100% strikt op echte cafés met feitelijke info (terras, openingstijden, aanbod of Google rating)",
+    "POIs zonder echte informatie en ziekenhuizen worden niet meer getoond"
   ]
 }

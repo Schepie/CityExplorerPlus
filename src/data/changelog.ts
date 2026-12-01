@@ -5,9 +5,17 @@ export interface ReleaseNote {
   items: string[];
 }
 
-export const APP_VERSION = '1.11.0';
+export const APP_VERSION = '1.11.1';
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '1.11.1',
+    date: '1 dec 2026',
+    title: 'Fix strikte eigen-interesse filtering (cafés & horeca)',
+    items: [
+      'Opgelost dat bij een eigen interesse zoals "cafe" toch nog algemene monumenten meekwamen; nu komen uitsluitend echte cafés met inhoudelijke info terug.',
+    ],
+  },
   {
     version: '1.11.0',
     date: '1 dec 2026',
